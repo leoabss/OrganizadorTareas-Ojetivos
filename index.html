@@ -10,6 +10,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Tablero">
 <title>Tablero</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
 <style>
 :root{
   --bg:#000; --card:#1C1C1E; --card-2:#2C2C2E; --fill:rgba(118,118,128,.24);
@@ -138,7 +141,7 @@ body.dragging-task,body.dragging-task *{cursor:grabbing!important}
 .ed-row{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--text-2)}
 .ed-row.top{align-items:flex-start}
 .ed-row>label{width:70px;flex:none;padding-top:2px}
-.ed-date{background:var(--fill);border:0;border-radius:8px;color:#fff;font-family:inherit;font-size:14px;padding:5px 8px;color-scheme:dark;min-height:30px}
+.ed-date,.ed-alarm-in{background:var(--fill);border:0;border-radius:8px;color:#fff;font-family:inherit;font-size:14px;padding:5px 8px;color-scheme:dark;min-height:30px}
 .ed-date-clear{width:26px;height:26px;color:var(--text-2)}
 .seg.small{margin:0;flex:1}
 .seg.small button{font-size:13px;padding:5px 4px}
@@ -234,6 +237,25 @@ body.goal-mode .goal:not(.active){opacity:calc(var(--o) * .25)}
 #toast button{border:0;background:rgba(10,132,255,.18);color:#64B5FF;font-size:15px;font-weight:600;padding:6px 12px;border-radius:999px;cursor:pointer}
 #toast:not(:has(button)){padding-right:18px}
 
+/* alarmas */
+.alarm-pill{color:#FFD60A;background:rgba(255,214,10,.13);font-weight:600;padding-left:7px}
+.alarm-pill.fired{color:var(--text-2);background:rgba(255,255,255,.07);font-weight:500}
+.task.editing:not([data-focus="1"]) .ed-alarm{display:none}
+.alarm-ctl{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.alarm-line{display:flex;align-items:center;gap:8px}
+.ed-alarm-in{min-width:0;max-width:220px}
+.alarm-presets{display:flex;flex-wrap:wrap;gap:6px}
+.chip-sm{border:0;background:var(--fill);color:#fff;border-radius:999px;padding:5px 10px;font-size:12.5px;font-weight:500;cursor:pointer;white-space:nowrap}
+.chip-sm.ed-ics{color:#64B5FF;display:inline-flex;align-items:center;gap:5px}
+.alarm-alert{width:300px}
+.alarm-bell{margin:22px auto 0;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:rgba(255,159,10,.18);color:#FF9F0A;animation:ring 1.1s ease-in-out infinite}
+@keyframes ring{0%,60%,100%{transform:rotate(0)}10%{transform:rotate(16deg)}20%{transform:rotate(-14deg)}30%{transform:rotate(9deg)}40%{transform:rotate(-5deg)}}
+.alarm-alert h3{margin-top:14px;font-size:19px}
+.alarm-note{display:block;margin-top:6px;color:var(--text-2)}
+.alert .btns.col{flex-direction:column}
+.alert .btns.col button+button{border-left:0;border-top:.5px solid var(--sep)}
+.alert .a-done{font-weight:600}
+
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 </head>
@@ -302,6 +324,10 @@ function fmtDate(s) {
   return `${d} ${MONTHS[m - 1]}${y !== t.getFullYear() ? ' ' + y : ''}`;
 }
 
+const alarmDate = s => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) : null; };
+const toLocalInput = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+function fmtAlarm(s) { const d = alarmDate(s); return d ? `${fmtDate(s.slice(0, 10))} ${pad2(d.getHours())}:${pad2(d.getMinutes())}` : ''; }
+
 const KEY = 'tablero.v1';
 const ZMIN = 0.25, ZMAX = 2;
 const MINW = 240, MINH = 170, ACTW = 88;
@@ -320,6 +346,9 @@ const ICON = {
   minus: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 12h12"/></svg>',
   plusLg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   plus: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  bell: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/></svg>',
+  bellLg: '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/></svg>',
+  cal2: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4M12 13v4M10 15h4"/></svg>',
   pencil: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
   copy: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
   trash: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
@@ -337,7 +366,7 @@ const ICON = {
    Estado
    ========================================================= */
 function newTask(boxId, title, note) {
-  return { id: uid(), boxId, title, note: note || '', done: false, date: '', priority: '', goalIds: [], inFocus: false, createdAt: Date.now(), doneAt: null };
+  return { id: uid(), boxId, title, note: note || '', done: false, date: '', priority: '', goalIds: [], inFocus: false, createdAt: Date.now(), doneAt: null, alarm: '', alarmFired: false };
 }
 
 function seedState() {
@@ -384,7 +413,8 @@ function normalize(o) {
       done: !!t.done, date: typeof t.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.date) ? t.date : '',
       priority: ['low', 'medium', 'high'].includes(t.priority) ? t.priority : '',
       goalIds: Array.isArray(t.goalIds) ? [...new Set(t.goalIds.map(String))] : [],
-      inFocus: false, createdAt: num(t.createdAt, Date.now()), doneAt: t.doneAt ?? null
+      inFocus: false, createdAt: num(t.createdAt, Date.now()), doneAt: t.doneAt ?? null,
+      alarm: typeof t.alarm === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(t.alarm) ? t.alarm : '', alarmFired: !!t.alarmFired
     };
   }
   const boxes = [], boxMap = {};
@@ -612,6 +642,9 @@ function rowHTML(t, src, color) {
   } else if (t.inFocus) {
     meta.push(`<span class="pill tag-focus">${ICON.focusSm}en Foco</span>`);
   }
+  if (t.inFocus && t.alarm && !t.done) {
+    meta.push(`<span class="pill alarm-pill${t.alarmFired ? ' fired' : ''}" title="Alarma">${ICON.bell}${esc(fmtAlarm(t.alarm))}${t.alarmFired ? ' · sonó' : ''}</span>`);
+  }
   for (const gid of t.goalIds) {
     const g = goalById(gid);
     if (g) meta.push(`<span class="pill" style="--d:${g.color}" title="${esc(g.text)}"><i class="dot"></i>${esc(short(g.text, 22))}</span>`);
@@ -631,7 +664,7 @@ function rowHTML(t, src, color) {
 
 function editorHTML(t, src, color) {
   const draft = !t;
-  const v = t || { title: '', note: '', date: '', priority: '', goalIds: [], inFocus: false };
+  const v = t || { title: '', note: '', date: '', priority: '', goalIds: [], inFocus: false, alarm: '' };
   const prio = [['', 'Ninguna'], ['low', 'Baja'], ['medium', 'Media'], ['high', 'Alta']]
     .map(([k, l]) => `<button type="button" data-p="${k}" class="${v.priority === k ? 'on' : ''}">${l}</button>`).join('');
   const chips = S.goals.length
@@ -642,6 +675,10 @@ function editorHTML(t, src, color) {
       <input class="ed-title" type="text" value="${esc(v.title)}" placeholder="${draft ? 'Nueva tarea' : 'Título'}" enterkeyhint="${draft ? 'next' : 'done'}" autocomplete="off">
       <textarea class="ed-note" rows="1" placeholder="Nota">${esc(v.note)}</textarea>
       <div class="ed-row"><label>Fecha</label><input class="ed-date" type="date" value="${esc(v.date)}"><button type="button" class="ib ed-date-clear" aria-label="Quitar fecha">×</button></div>
+      <div class="ed-row top ed-alarm"><label>Alarma</label><div class="alarm-ctl">
+        <div class="alarm-line"><input class="ed-alarm-in" type="datetime-local" value="${esc(v.alarm || '')}"><button type="button" class="ib ed-alarm-clear" aria-label="Quitar alarma">×</button></div>
+        <div class="alarm-presets"><button type="button" class="chip-sm" data-preset="15">En 15 min</button><button type="button" class="chip-sm" data-preset="60">En 1 h</button><button type="button" class="chip-sm" data-preset="tom9">Mañana 9:00</button><button type="button" class="chip-sm ed-ics">${ICON.cal2}Al calendario</button></div>
+      </div></div>
       <div class="ed-row"><label>Prioridad</label><div class="seg small ed-prio">${prio}</div></div>
       <div class="ed-row top"><label>Objetivos</label><div class="chips">${chips}</div></div>
       <div class="ed-actions">
@@ -898,7 +935,8 @@ function readEditor(ed) {
     date: ed.querySelector('.ed-date').value || '',
     priority: (ed.querySelector('.ed-prio .on') || {}).dataset?.p || '',
     goalIds: $$('.chip.on', ed).map(c => c.dataset.goal),
-    inFocus: ed.dataset.focus === '1'
+    inFocus: ed.dataset.focus === '1',
+    alarm: (ed.querySelector('.ed-alarm-in') || {}).value || ''
   };
 }
 function commitEditor() {
@@ -913,25 +951,28 @@ function commitEditor() {
     mutate(() => {
       const b = boxById(E.src); if (!b) return;
       const t = newTask(b.id, v.title, v.note);
-      t.date = v.date; t.priority = v.priority; t.goalIds = v.goalIds;
+      t.date = v.date; t.priority = v.priority; t.goalIds = v.goalIds; t.alarm = v.alarm;
       S.tasks[t.id] = t; b.taskIds.push(t.id);
       if (v.inFocus) setInFocus(t, true);
       id = t.id;
     });
+    if (v.alarm && v.inFocus) askNotifPermission();
     return id;
   }
   const t = S.tasks[E.taskId];
   if (!t) { render(); return null; }
   if (!v.title) v.title = t.title;
   const same = t.title === v.title && t.note === v.note && t.date === v.date && t.priority === v.priority &&
-    [...t.goalIds].sort().join() === [...v.goalIds].sort().join() && t.inFocus === v.inFocus;
+    [...t.goalIds].sort().join() === [...v.goalIds].sort().join() && t.inFocus === v.inFocus && (t.alarm || '') === v.alarm;
   if (same) { render(); return t.id; }
   mutate(() => {
     t.title = v.title; t.note = v.note; t.date = v.date; t.priority = v.priority;
     const keep = t.goalIds.filter(x => v.goalIds.includes(x));
     t.goalIds = [...keep, ...v.goalIds.filter(x => !keep.includes(x))];
     setInFocus(t, v.inFocus);
+    if ((t.alarm || '') !== v.alarm) { t.alarm = v.alarm; t.alarmFired = false; }
   });
+  if (v.alarm && v.inFocus) { askNotifPermission(); checkAlarms(); }
   return t.id;
 }
 function cancelEditor() { if (!ui.editing) return; ui.editing = null; render(); }
@@ -1096,6 +1137,7 @@ function openTaskMenu(id, src, anchor) {
     t.inFocus
       ? { label: 'Quitar de Foco', icon: ICON.focusSm, action: () => removeFromFocus(id) }
       : { label: 'Añadir a Foco', icon: ICON.focusSm, action: () => mutate(() => setInFocus(S.tasks[id], true)) },
+    t.inFocus && t.alarm ? { label: 'Añadir alarma al calendario', icon: ICON.cal2, action: () => downloadICS(t.title, t.note, t.alarm) } : null,
     'sep',
     { label: 'Eliminar tarea', icon: ICON.trash, danger: true, action: () => deleteTask(id) }
   ]);
@@ -1615,6 +1657,20 @@ function handleButton(btn) {
       return;
     }
     if (btn.classList.contains('ed-date-clear')) { ed.querySelector('.ed-date').value = ''; return; }
+    if (btn.dataset.preset) {
+      const d = new Date();
+      if (btn.dataset.preset === 'tom9') { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); }
+      else d.setTime(d.getTime() + (+btn.dataset.preset) * 60000);
+      ed.querySelector('.ed-alarm-in').value = toLocalInput(d);
+      askNotifPermission();
+      return;
+    }
+    if (btn.classList.contains('ed-alarm-clear')) { ed.querySelector('.ed-alarm-in').value = ''; return; }
+    if (btn.classList.contains('ed-ics')) {
+      const v = readEditor(ed);
+      downloadICS(v.title, v.note, v.alarm);
+      return;
+    }
     if (btn.classList.contains('ed-del')) { const id = ed.dataset.task; ui.editing = null; deleteTask(id); return; }
     if (btn.classList.contains('ed-done')) { commitEditor(); return; }
     return;
@@ -1813,6 +1869,150 @@ function gotoMatch(i) {
   row.classList.add('pulse');
 }
 
+/* =========================================================
+   Alarmas de Foco
+   - Con la app abierta: aviso en pantalla + sonido + vibración.
+   - En segundo plano (si se dio permiso): notificación del sistema.
+   - Con la app cerrada: solo suena si se añadió al calendario (.ics).
+   ========================================================= */
+let audioCtx = null, swReg = null, beepT = 0, alarmOpen = null;
+const alarmQueue = [];
+const baseTitle = document.title;
+function unlockAudio() {
+  try {
+    if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  } catch (e) {}
+}
+document.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true });
+document.addEventListener('keydown', unlockAudio, { capture: true, passive: true });
+function beep() {
+  if (!audioCtx) return;
+  try {
+    const t0 = audioCtx.currentTime;
+    [0, 0.2, 0.4].forEach((d, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = i === 2 ? 1320 : 880;
+      g.gain.setValueAtTime(0.0001, t0 + d);
+      g.gain.exponentialRampToValueAtTime(0.35, t0 + d + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.17);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t0 + d); o.stop(t0 + d + 0.19);
+    });
+  } catch (e) {}
+}
+function askNotifPermission() {
+  try {
+    if ('Notification' in window && Notification.permission === 'default') {
+      const p = Notification.requestPermission();
+      if (p && p.then) p.then(r => { if (r === 'granted') toast('Notificaciones activadas'); });
+    }
+  } catch (e) {}
+}
+function systemNotify(t) {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    if (document.visibilityState === 'visible' && document.hasFocus()) return;
+    const title = '⏰ ' + (t.title || 'Tarea de Foco');
+    const opts = { body: t.note ? short(t.note, 120) : 'Alarma de Foco', tag: 'tablero-' + t.id, renotify: true, requireInteraction: true };
+    if (swReg && swReg.showNotification) swReg.showNotification(title, opts);
+    else new Notification(title, opts);
+  } catch (e) {}
+}
+function softRender() { if (!ui.editing && !ui.inline && !G) render(); }
+function checkAlarms() {
+  const now = Date.now();
+  let changed = false;
+  for (const id of S.focus.taskIds) {
+    const t = S.tasks[id];
+    if (!t || t.done || !t.alarm || t.alarmFired) continue;
+    const d = alarmDate(t.alarm);
+    if (!d || d.getTime() > now) continue;
+    t.alarmFired = true; changed = true;
+    if (alarmOpen !== id && !alarmQueue.includes(id)) alarmQueue.push(id);
+  }
+  if (changed) { save(); softRender(); }
+  showNextAlarm();
+}
+function showNextAlarm() {
+  if (alarmOpen || !alarmQueue.length || document.querySelector('.overlay')) return;
+  const id = alarmQueue.shift(), t = S.tasks[id];
+  if (!t) { showNextAlarm(); return; }
+  alarmOpen = id;
+  closeMenu();
+  const when = alarmDate(t.alarm);
+  const late = when && Date.now() - when.getTime() > 120000;
+  const ov = document.createElement('div');
+  ov.className = 'overlay';
+  ov.innerHTML = `<div class="alert alarm-alert" role="alertdialog" aria-modal="true">
+    <div class="alarm-bell">${ICON.bellLg}</div>
+    <h3>${esc(t.title || 'Tarea de Foco')}</h3>
+    <p>${late ? 'Alarma de ' + esc(fmtAlarm(t.alarm)) : 'Alarma de Foco · es la hora'}${t.note ? `<span class="alarm-note">${esc(short(t.note, 140))}</span>` : ''}</p>
+    <div class="btns col"><button class="a-done">Completar</button><button class="a-snooze">Posponer 10 min</button><button class="a-close">Cerrar</button></div>
+  </div>`;
+  const kd = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(); } };
+  function finish() {
+    clearInterval(beepT); beepT = 0;
+    ov.remove(); alarmOpen = null; document.title = baseTitle;
+    document.removeEventListener('keydown', kd, true);
+    setTimeout(showNextAlarm, 300);
+  }
+  ov.querySelector('.a-done').onclick = () => {
+    finish();
+    if (ui.editing) commitEditor();
+    mutate(() => { const x = S.tasks[id]; if (x) { x.done = true; x.doneAt = Date.now(); } });
+    toast('Tarea completada');
+  };
+  ov.querySelector('.a-snooze').onclick = () => {
+    finish();
+    const x = S.tasks[id];
+    if (x) { x.alarm = toLocalInput(new Date(Date.now() + 10 * 60000)); x.alarmFired = false; save(); softRender(); }
+    toast('Pospuesta 10 minutos');
+  };
+  ov.querySelector('.a-close').onclick = finish;
+  document.addEventListener('keydown', kd, true);
+  document.body.appendChild(ov);
+  unlockAudio(); beep();
+  try { navigator.vibrate && navigator.vibrate([200, 100, 200, 100, 400]); } catch (e) {}
+  let n = 0;
+  beepT = setInterval(() => { if (++n >= 12) { clearInterval(beepT); beepT = 0; return; } beep(); }, 2500);
+  document.title = '⏰ ' + (t.title || 'Alarma');
+  systemNotify(t);
+}
+
+/* ---------- exportar alarma al calendario (.ics) ---------- */
+const icsEsc = s => String(s || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+const icsUTC = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+function downloadICS(title, note, alarm) {
+  const d = alarmDate(alarm);
+  if (!d) { toast('Primero elige la fecha y hora de la alarma'); return; }
+  const end = new Date(d.getTime() + 15 * 60000);
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Tablero//Foco//ES', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'BEGIN:VEVENT', `UID:${uid()}@tablero`, `DTSTAMP:${icsUTC(new Date())}`, `DTSTART:${icsUTC(d)}`, `DTEND:${icsUTC(end)}`,
+    `SUMMARY:${icsEsc(title || 'Tarea de Foco')}`];
+  if (note) L.push(`DESCRIPTION:${icsEsc(note)}`);
+  L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEsc(title || 'Tarea de Foco')}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR');
+  try {
+    const blob = new Blob([L.join('\r\n') + '\r\n'], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const name = (title || 'alarma').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 40) || 'alarma';
+    a.href = url; a.download = name + '.ics';
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 2000);
+    toast('Evento descargado: ábrelo para añadirlo a tu calendario');
+  } catch (e) { toast('No se pudo crear el evento'); }
+}
+
+// Service worker (solo en https, p. ej. GitHub Pages): permite notificaciones del sistema
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {});
+}
+setInterval(checkAlarms, 5000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkAlarms(); });
+window.addEventListener('focus', checkAlarms);
+setTimeout(checkAlarms, 900);
+
 /* ---------- guardar al salir ---------- */
 window.addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
@@ -1827,7 +2027,7 @@ function initialMobileView() {
 if (firstRun) requestAnimationFrame(() => { innerWidth < 600 ? initialMobileView() : centerAll(false); saveNow(); });
 
 // Ganchos para pruebas automáticas
-window.__tablero = { get state() { return S; }, render, undo, redo, centerAll };
+window.__tablero = { get state() { return S; }, render, undo, redo, centerAll, checkAlarms };
 })();
 </script>
 </body>
