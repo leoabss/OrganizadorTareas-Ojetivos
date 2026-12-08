@@ -1,0 +1,1834 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tablero">
+<title>Tablero</title>
+<style>
+:root{
+  --bg:#000; --card:#1C1C1E; --card-2:#2C2C2E; --fill:rgba(118,118,128,.24);
+  --sep:rgba(84,84,88,.6); --text:#fff; --text-2:#8E8E93; --text-3:#636366;
+  --check:#48484A; --blue:#0A84FF; --red:#FF453A; --focus:#FF8A3D;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue","Segoe UI",Roboto,Arial,sans-serif;
+  --top:calc(10px + env(safe-area-inset-top));
+  --bot:calc(12px + env(safe-area-inset-bottom));
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);overflow:hidden;overscroll-behavior:none}
+body{position:fixed;inset:0;font-family:var(--font);-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}
+button{font-family:inherit;color:inherit}
+input,textarea,.inline-editing{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+
+/* ---------- lienzo ---------- */
+#viewport{position:fixed;inset:0;overflow:hidden;touch-action:none;cursor:grab;
+  background-color:var(--bg);
+  background-image:radial-gradient(circle,rgba(255,255,255,.085) 1.1px,transparent 1.4px)}
+#viewport *{touch-action:none}
+#viewport .list.scrolls,#viewport .list.scrolls *{touch-action:pan-y}
+#viewport .editor,#viewport .editor *{touch-action:pan-y}
+#viewport.panning{cursor:grabbing}
+#viewport.anim{transition:background-position .38s cubic-bezier(.2,.8,.2,1),background-size .38s cubic-bezier(.2,.8,.2,1)}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#world.anim{transition:transform .38s cubic-bezier(.2,.8,.2,1)}
+#goals,#boxes{position:absolute;left:0;top:0}
+#goals{z-index:0}
+#boxes{z-index:1}
+
+/* ---------- cajas ---------- */
+.box{position:absolute;display:flex;flex-direction:column;background:var(--card);border-radius:18px;overflow:hidden;cursor:default;
+  box-shadow:0 12px 34px rgba(0,0,0,.55),0 0 0 .5px rgba(255,255,255,.07);transition:opacity .2s,box-shadow .2s}
+.box.dragging{box-shadow:0 26px 60px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.16)}
+.box.drop-over{box-shadow:0 0 0 2.5px var(--blue),0 18px 40px rgba(0,0,0,.6)}
+.box.drop-deny{box-shadow:0 0 0 2.5px var(--red),0 18px 40px rgba(0,0,0,.6)}
+.box-head{display:flex;align-items:center;gap:8px;padding:14px 10px 4px 16px;cursor:grab;flex:none}
+.box.dragging .box-head{cursor:grabbing}
+.box-title{margin:0;flex:1;min-width:0;font-size:26px;line-height:1.18;font-weight:700;letter-spacing:-.4px;color:var(--c);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;outline:none;border-radius:6px}
+.box-title.inline-editing{white-space:normal;overflow:visible;text-overflow:clip;background:rgba(255,255,255,.07);padding:0 4px;margin-left:-4px;cursor:text}
+.box-count{display:none;font-size:15px;font-weight:600;color:var(--text-2);background:var(--fill);border-radius:999px;padding:2px 9px}
+.box.collapsed .box-count{display:inline-block}
+.ib{flex:none;width:32px;height:32px;border:0;border-radius:50%;background:rgba(255,255,255,.08);color:var(--c,#fff);display:grid;place-items:center;cursor:pointer;padding:0}
+.ib:active{background:rgba(255,255,255,.18)}
+.ib:disabled{opacity:.35;cursor:default}
+.seg{display:flex;margin:6px 14px 6px;padding:2px;background:var(--fill);border-radius:9px;flex:none}
+.seg button{flex:1;border:0;background:transparent;font-size:13px;font-weight:500;padding:6px 6px;border-radius:7px;cursor:pointer;display:flex;justify-content:center;align-items:center;gap:6px;white-space:nowrap;transition:background .18s}
+.seg button.on{background:#636366;box-shadow:0 3px 8px rgba(0,0,0,.18)}
+.seg b{font-weight:600;color:rgba(255,255,255,.55);font-variant-numeric:tabular-nums}
+.seg .on b{color:#fff}
+.list{flex:1;min-height:0;padding-bottom:22px;overflow-y:auto;overflow-x:hidden;position:relative;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+.list::-webkit-scrollbar{width:6px}
+.list::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:3px}
+.add-task{flex:none;display:flex;align-items:center;gap:10px;border:0;background:none;color:var(--c);font-size:17px;padding:10px 16px 14px;cursor:pointer;text-align:left}
+.plus{width:22px;height:22px;border-radius:50%;background:var(--c);color:#000;display:grid;place-items:center;flex:none}
+.resize{position:absolute;right:0;bottom:0;width:28px;height:28px;cursor:nwse-resize;z-index:4}
+.resize::after{content:'';position:absolute;right:6px;bottom:6px;width:10px;height:10px;border-right:2px solid rgba(255,255,255,.24);border-bottom:2px solid rgba(255,255,255,.24);border-bottom-right-radius:5px}
+.box.collapsed{height:auto!important}
+.box.collapsed .box-head{padding-bottom:14px}
+.box.collapsed .seg,.box.collapsed .list,.box.collapsed .add-task,.box.collapsed .resize,.box.collapsed .focus-foot{display:none}
+.empty{padding:26px 18px;color:var(--text-3);font-size:14px;text-align:center;line-height:1.4}
+
+/* Foco */
+.box.focus{border:2px solid transparent;
+  background:linear-gradient(var(--card),var(--card)) padding-box,linear-gradient(135deg,#FF9F0A,#FF375F 55%,#BF5AF2) border-box;
+  box-shadow:0 0 46px rgba(255,80,70,.22),0 12px 34px rgba(0,0,0,.55)}
+.box.focus.drop-over{box-shadow:0 0 0 2.5px var(--blue),0 0 46px rgba(255,80,70,.3)}
+.box.focus.drop-deny{box-shadow:0 0 0 2.5px var(--red),0 0 46px rgba(255,69,58,.35)}
+.focus .box-title{background:linear-gradient(90deg,#FFB340,#FF375F);-webkit-background-clip:text;background-clip:text;color:transparent}
+.focus-icon{color:#FF9F0A;display:grid;place-items:center;flex:none}
+.focus .ib{color:#FF9F0A}
+.focus-foot{flex:none;display:flex;justify-content:flex-end;padding:6px 12px 12px}
+.clear-done{border:0;background:var(--fill);color:#FF9F0A;font-size:14px;font-weight:600;border-radius:999px;padding:7px 14px;cursor:pointer}
+
+/* ---------- tareas ---------- */
+.task{position:relative;overflow:hidden;transition:opacity .2s}
+.task-actions{position:absolute;right:0;top:0;bottom:0;display:flex;z-index:0;visibility:hidden}
+.task.swiping .task-actions{visibility:visible}
+.swipe-act{width:88px;border:0;background:var(--red);color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+.focus .swipe-act{background:#FF9F0A}
+.task-inner{position:relative;z-index:1;display:flex;align-items:flex-start;gap:12px;padding-left:16px;background:var(--card);transition:transform .26s cubic-bezier(.2,.8,.2,1),background .2s}
+.check{flex:none;position:relative;width:22px;height:22px;margin-top:11px;padding:0;border-radius:50%;border:1.6px solid var(--check);background:transparent;cursor:pointer;transition:border-color .2s}
+.check::before{content:'';position:absolute;inset:-10px}
+.check::after{content:'';position:absolute;inset:3px;border-radius:50%;background:var(--c);transform:scale(0);transition:transform .22s cubic-bezier(.3,1.6,.5,1)}
+.task.done .check,.task.checking .check{border-color:var(--c)}
+.task.done .check::after,.task.checking .check::after{transform:scale(1)}
+.task.unchecking .check{border-color:var(--check)}
+.task.unchecking .check::after{transform:scale(0)}
+.task-body{flex:1;min-width:0;padding:10px 14px 10px 0;border-bottom:.5px solid var(--sep);cursor:pointer}
+.task-title{font-size:17px;line-height:1.3;overflow-wrap:anywhere}
+.task.done .task-title,.task.checking .task-title{color:var(--text-2)}
+.untitled{color:var(--text-3)}
+.prio{color:var(--c);font-weight:700;margin-right:5px}
+.task-note{font-size:15px;line-height:1.3;color:var(--text-2);margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere}
+.task-meta{display:flex;flex-wrap:wrap;gap:5px 6px;margin-top:6px;font-size:13px;color:var(--text-2);align-items:center}
+.meta-date{display:inline-flex;align-items:center;gap:4px}
+.meta-date.over{color:var(--red)}
+.pill{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:2px 8px 2px 6px;border-radius:999px;background:rgba(255,255,255,.07);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--d);flex:none;display:inline-block}
+.tag-focus{color:var(--focus);background:rgba(255,138,61,.15);font-weight:600;padding-left:7px}
+.task.infocus .check,.task.infocus .task-title,.task.infocus .task-note,.task.infocus .task-meta>:not(.tag-focus){opacity:.4}
+.unfocus{flex:none;margin:9px 10px 0 -4px;width:26px;height:26px;border:0;border-radius:50%;background:rgba(255,255,255,.08);color:var(--text-2);display:grid;place-items:center;cursor:pointer;padding:0}
+.unfocus:active{background:rgba(255,255,255,.18)}
+.task.leaving{opacity:0;transition:height .26s ease,opacity .2s ease}
+.task.drag-src{opacity:.28}
+.task.match .task-inner{background:#2E2A12}
+.task.pulse .task-inner{animation:pulse 1s ease 2}
+@keyframes pulse{0%{box-shadow:inset 0 0 0 2px rgba(255,214,10,.95)}100%{box-shadow:inset 0 0 0 2px rgba(255,214,10,0)}}
+body.goal-mode .task.dim{opacity:.22}
+body.goal-mode .task.hl .task-inner::before{content:'';position:absolute;left:4px;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--g)}
+body.goal-mode .box:not(.has-hl){opacity:.42}
+.ghost{position:fixed!important;left:0;top:0;z-index:1000;pointer-events:none;transform-origin:0 0;border-radius:12px;overflow:hidden;
+  box-shadow:0 20px 44px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.12);opacity:.97}
+.ghost .task-inner{background:#2A2A2D}
+.ghost .task-body{border-bottom:0}
+.drop-line{position:absolute;left:14px;right:14px;height:3px;margin-top:-1.5px;border-radius:2px;background:var(--blue);z-index:6;pointer-events:none;box-shadow:0 0 10px rgba(10,132,255,.6)}
+body.dragging-task,body.dragging-task *{cursor:grabbing!important}
+
+/* editor en el sitio */
+.task.editing{overflow:visible}
+.editor{padding:10px 14px 12px 16px;background:#242426;border-bottom:.5px solid var(--sep);cursor:default}
+.ed-title,.ed-note{display:block;width:100%;border:0;background:transparent;color:#fff;font-family:inherit;outline:none;padding:2px 0;margin:0}
+.ed-title{font-size:17px}
+.ed-note{font-size:15px;color:var(--text-2);resize:none;overflow:hidden;min-height:22px;line-height:1.3}
+.ed-row{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--text-2)}
+.ed-row.top{align-items:flex-start}
+.ed-row>label{width:70px;flex:none;padding-top:2px}
+.ed-date{background:var(--fill);border:0;border-radius:8px;color:#fff;font-family:inherit;font-size:14px;padding:5px 8px;color-scheme:dark;min-height:30px}
+.ed-date-clear{width:26px;height:26px;color:var(--text-2)}
+.seg.small{margin:0;flex:1}
+.seg.small button{font-size:13px;padding:5px 4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;flex:1}
+.chip{border:1.5px solid var(--d);background:transparent;color:#fff;border-radius:999px;padding:4px 10px 4px 8px;font-size:13px;cursor:pointer;display:inline-flex;gap:6px;align-items:center;max-width:100%}
+.chip.on{background:var(--d);color:#000;font-weight:600}
+.chip.on .dot{background:#000}
+.muted{color:var(--text-3)}
+.ed-actions{display:flex;gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+.btn{border:0;border-radius:9px;padding:7px 12px;font-size:14px;font-weight:600;cursor:pointer;background:var(--fill);color:#fff}
+.btn.primary{background:var(--c);color:#000}
+.btn.danger{color:var(--red)}
+.btn.ed-focus.on{background:rgba(255,138,61,.2);color:var(--focus)}
+
+/* ---------- objetivos ---------- */
+.goal{position:absolute;padding:6px 8px;border-radius:12px;cursor:grab;opacity:var(--o);transition:opacity .2s}
+.goal-text{font-weight:800;letter-spacing:-.025em;line-height:1.04;white-space:pre;color:var(--gc);outline:none;border-radius:8px}
+.goal-text.inline-editing{background:rgba(255,255,255,.06);cursor:text}
+.goal-bar{height:var(--bh);margin-top:calc(var(--bh) * 1.6);border-radius:99px;background:rgba(255,255,255,.13);overflow:hidden}
+.goal-bar i{display:block;height:100%;background:var(--gc);border-radius:inherit;transition:width .45s ease}
+.goal-count{margin-top:6px;font-size:max(12px,calc(var(--fs) * .17));font-weight:600;color:var(--text-2)}
+.goal.active{outline:calc(1.5px * var(--iz,1)) dashed rgba(255,255,255,.35);outline-offset:6px}
+.goal.drop-goal{outline:calc(2.5px * var(--iz,1)) solid var(--blue);outline-offset:6px;opacity:1}
+.goal-more,.goal-resize{position:absolute;display:none;z-index:2}
+.goal.active .goal-more,.goal.active .goal-resize{display:grid}
+@media (hover:hover){.goal:hover .goal-resize{display:grid}}
+.goal-more{right:calc(-14px * var(--iz,1));top:calc(-18px * var(--iz,1));width:calc(32px * var(--iz,1));height:calc(32px * var(--iz,1));border:0;border-radius:50%;background:#3A3A3C;color:#fff;place-items:center;cursor:pointer;padding:0;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.goal-more svg{width:calc(18px * var(--iz,1));height:calc(18px * var(--iz,1))}
+.goal-resize{right:calc(-12px * var(--iz,1));bottom:calc(-12px * var(--iz,1));width:calc(24px * var(--iz,1));height:calc(24px * var(--iz,1));border-radius:50%;background:#fff;border:calc(4px * var(--iz,1)) solid var(--gc);cursor:nwse-resize;box-shadow:0 3px 10px rgba(0,0,0,.5)}
+body.goal-mode .goal:not(.active){opacity:calc(var(--o) * .25)}
+
+/* ---------- barras flotantes ---------- */
+.bar{display:flex;align-items:center;gap:4px;padding:5px;border-radius:999px;pointer-events:auto;
+  background:rgba(28,28,30,.78);-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);
+  box-shadow:0 8px 30px rgba(0,0,0,.5),0 0 0 .5px rgba(255,255,255,.09)}
+#top{position:fixed;z-index:50;top:var(--top);left:calc(10px + env(safe-area-inset-left));right:calc(10px + env(safe-area-inset-right));display:flex;gap:8px;align-items:center;pointer-events:none}
+.brand{padding:9px 16px;font-weight:700;font-size:17px;letter-spacing:-.3px}
+.search{flex:1;min-width:0;max-width:440px;margin-left:auto;padding:0 6px 0 12px;height:42px;gap:6px;color:var(--text-2)}
+.search input{flex:1;min-width:0;border:0;background:transparent;color:#fff;font-family:inherit;font-size:16px;outline:none;height:100%;padding:0}
+.search input::placeholder{color:var(--text-2)}
+.search input::-webkit-search-cancel-button{display:none}
+#qcount{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#qclear{width:26px;height:26px;color:var(--text-2);display:none}
+.search.has #qclear{display:grid}
+#top .ib,#bottom .ib{--c:#fff;background:transparent;width:34px;height:34px}
+#top .ib:active,#bottom .ib:active{background:rgba(255,255,255,.14)}
+#bottom{position:fixed;z-index:50;bottom:var(--bot);left:50%;transform:translateX(-50%);max-width:calc(100vw - 16px)}
+.tb{border:0;background:transparent;font-size:15px;font-weight:600;padding:9px 13px;border-radius:999px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.tb:active{background:rgba(255,255,255,.14)}
+.tb svg{color:var(--blue)}
+.vsep{width:.5px;height:22px;background:rgba(255,255,255,.18);margin:0 2px}
+#zoomLbl{min-width:58px;justify-content:center;font-variant-numeric:tabular-nums;color:var(--text-2)}
+.sm{display:none}
+@media (hover:hover){.tb:hover,#top .ib:hover,#bottom .ib:hover{background:rgba(255,255,255,.08)}.ib:hover{filter:brightness(1.25)}}
+@media (max-width:560px){.brand{display:none}.search{margin-left:0}}
+@media (max-width:480px){.lg{display:none}.sm{display:inline}.zbtn{display:none!important}.tb{padding:9px 10px}}
+
+/* ---------- menús, alertas, aviso ---------- */
+.menu{position:fixed;z-index:200;min-width:230px;max-width:calc(100vw - 16px);padding:4px 0;border-radius:14px;overflow:hidden;
+  background:rgba(44,44,46,.94);-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);
+  box-shadow:0 18px 50px rgba(0,0,0,.6),0 0 0 .5px rgba(255,255,255,.1);animation:pop .16s ease-out}
+@keyframes pop{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+.mi{display:flex;align-items:center;justify-content:space-between;gap:18px;width:100%;border:0;background:none;font-size:16px;padding:11px 16px;text-align:left;cursor:pointer}
+.mi+.mi{border-top:.5px solid var(--sep)}
+.mi:active,.mi:hover{background:rgba(255,255,255,.08)}
+.mi:disabled{opacity:.35;background:none;cursor:default}
+.mi.danger{color:var(--red)}
+.mi svg{flex:none;opacity:.9}
+.msep{height:7px;background:rgba(0,0,0,.28)}
+.mlabel{padding:10px 16px 0;font-size:13px;color:var(--text-2)}
+.swatches{display:grid;grid-template-columns:repeat(6,30px);justify-content:space-between;gap:12px;padding:12px 16px}
+.sw{width:30px;height:30px;border-radius:50%;border:0;background:var(--s);cursor:pointer;padding:0}
+.sw.on{box-shadow:0 0 0 2.5px #2C2C2E,0 0 0 4.5px #fff}
+.mslider{display:flex;align-items:center;gap:12px;padding:10px 16px 12px;font-size:15px}
+.mslider input{flex:1;accent-color:var(--blue)}
+.mslider output{width:40px;text-align:right;font-variant-numeric:tabular-nums;color:var(--text-2);font-size:14px}
+.overlay{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.5);display:grid;place-items:center;animation:fade .15s}
+@keyframes fade{from{opacity:0}}
+.alert{width:280px;border-radius:14px;overflow:hidden;text-align:center;background:rgba(44,44,46,.96);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);animation:pop .18s ease-out}
+.alert h3{margin:20px 16px 4px;font-size:17px;font-weight:600}
+.alert p{margin:0 16px 20px;font-size:13px;line-height:1.4;color:#d1d1d6}
+.alert .btns{display:flex;border-top:.5px solid var(--sep)}
+.alert button{flex:1;border:0;background:none;color:var(--blue);font-size:17px;padding:12px;cursor:pointer}
+.alert button+button{border-left:.5px solid var(--sep)}
+.alert .ok{font-weight:600}
+.alert .ok.danger{color:var(--red)}
+#toast{position:fixed;z-index:150;left:50%;bottom:calc(var(--bot) + 66px);transform:translate(-50%,16px);opacity:0;pointer-events:none;
+  display:flex;align-items:center;gap:10px;padding:10px 10px 10px 18px;border-radius:999px;font-size:15px;white-space:nowrap;
+  background:rgba(58,58,60,.96);box-shadow:0 10px 30px rgba(0,0,0,.5);transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1)}
+#toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#toast .tsep{color:var(--text-2)}
+#toast button{border:0;background:rgba(10,132,255,.18);color:#64B5FF;font-size:15px;font-weight:600;padding:6px 12px;border-radius:999px;cursor:pointer}
+#toast:not(:has(button)){padding-right:18px}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div id="viewport">
+  <div id="world"><div id="goals"></div><div id="boxes"></div></div>
+</div>
+
+<div id="top">
+  <div class="bar brand">Tablero</div>
+  <label class="bar search" id="searchBar">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+    <input id="q" type="search" placeholder="Buscar tareas" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Buscar tareas">
+    <span id="qcount"></span>
+    <button class="ib" id="qclear" type="button" aria-label="Borrar búsqueda">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </label>
+  <div class="bar">
+    <button class="ib" id="undoBtn" aria-label="Deshacer" title="Deshacer (Ctrl+Z)"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+    <button class="ib" id="redoBtn" aria-label="Rehacer" title="Rehacer (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+    <button class="ib" id="menuBtn" aria-label="Menú"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="5" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="19" cy="12" r="1.9" fill="currentColor"/></svg></button>
+  </div>
+</div>
+
+<div id="bottom" class="bar">
+  <button class="tb" id="addBoxBtn"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Caja</button>
+  <button class="tb" id="addGoalBtn"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Objetivo</button>
+  <button class="tb" id="centerBtn"><span class="lg">Centrar todo</span><span class="sm">Centrar</span></button>
+  <span class="vsep"></span>
+  <button class="ib zbtn" id="zoomOut" aria-label="Alejar"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+  <button class="tb" id="zoomLbl" title="Volver a 100%">100%</button>
+  <button class="ib zbtn" id="zoomIn" aria-label="Acercar"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="fileInput" accept="application/json,.json" hidden>
+
+<script>
+(() => {
+'use strict';
+
+/* =========================================================
+   Utilidades
+   ========================================================= */
+const $  = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+const short = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
+const vibrate = () => { try { navigator.vibrate && navigator.vibrate(8); } catch (e) {} };
+const pad2 = n => String(n).padStart(2, '0');
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+const MONTHS = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+function fmtDate(s) {
+  const [y, m, d] = String(s).split('-').map(Number);
+  if (!y || !m || !d) return s;
+  const dt = new Date(y, m - 1, d), t = new Date(); t.setHours(0, 0, 0, 0);
+  const diff = Math.round((dt - t) / 864e5);
+  if (diff === 0) return 'Hoy';
+  if (diff === 1) return 'Mañana';
+  if (diff === -1) return 'Ayer';
+  return `${d} ${MONTHS[m - 1]}${y !== t.getFullYear() ? ' ' + y : ''}`;
+}
+
+const KEY = 'tablero.v1';
+const ZMIN = 0.25, ZMAX = 2;
+const MINW = 240, MINH = 170, ACTW = 88;
+const PRIO = { low: '!', medium: '!!', high: '!!!' };
+const PALETTE = [
+  ['Amarillo','#FFD60A'],['Naranja','#FF9F0A'],['Rojo','#FF453A'],['Rosa','#FF375F'],
+  ['Morado','#BF5AF2'],['Índigo','#5E5CE6'],['Azul','#0A84FF'],['Cian','#64D2FF'],
+  ['Menta','#63E6E2'],['Verde','#30D158'],['Marrón','#AC8E68'],['Gris','#98989D']
+];
+
+const ICON = {
+  more: '<svg viewBox="0 0 24 24" width="20" height="20"><circle cx="5" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="19" cy="12" r="1.9" fill="currentColor"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+  focus: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>',
+  focusSm: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/></svg>',
+  minus: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 12h12"/></svg>',
+  plusLg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  pencil: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  fold: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>',
+  unfold: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+  box: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="4"/></svg>',
+  goal: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 6h14M12 6v13"/></svg>',
+  down: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>',
+  up: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m-5 5 5-5 5 5M5 20h14"/></svg>',
+  check: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>',
+  reset: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5M4 4v4.5h4.5"/></svg>'
+};
+
+/* =========================================================
+   Estado
+   ========================================================= */
+function newTask(boxId, title, note) {
+  return { id: uid(), boxId, title, note: note || '', done: false, date: '', priority: '', goalIds: [], inFocus: false, createdAt: Date.now(), doneAt: null };
+}
+
+function seedState() {
+  const s = {
+    boxes: [], tasks: {}, goals: [],
+    focus: { x: 60, y: 110, w: 340, h: 440, view: 'pending', collapsed: false, z: 6, taskIds: [] },
+    canvas: { panX: 0, panY: 0, zoom: 1 }, zTop: 6
+  };
+  const box = (title, color, x, y, w, h, items, z) => {
+    const b = { id: uid(), title, color, x, y, w, h, collapsed: false, view: 'pending', taskIds: [], z };
+    s.boxes.push(b);
+    for (const [t, n] of items) { const k = newTask(b.id, t, n); s.tasks[k.id] = k; b.taskIds.push(k.id); }
+    return b;
+  };
+  const idiomas = box('Idiomas', '#FFD60A', 440, 110, 330, 260, [
+    ['INGLES', '30min de practica diaria - grok conversaciones. Objetivo: Reconocer palabras con solo escuchar']
+  ], 2);
+  box('Avatar', '#BF5AF2', 800, 110, 300, 260, [['ROPA', 'Comprar'], ['TATUARME', '']], 3);
+  box('Conciertos', '#FF375F', 440, 400, 330, 230, [['COMPRAR BOLETOS 1 - DREAM THEATER', 'ver cual ir']], 4);
+  box('Deportes', '#30D158', 800, 400, 340, 480, [
+    ['Natacion', 'Alguna manera comprar SHORT, matricularme, aprender a NADAR'],
+    ['Surfear en hco', 'Aprender'],
+    ['Futbol', 'Despues de ir al gym 2 meses y tenga fisico'],
+    ['Boxeo', 'Despues de ir al gym 2 meses y tenga fisico']
+  ], 5);
+  const g = { id: uid(), text: 'Hablar inglés fluido', color: '#FFD60A', x: 50, y: 660, fontSize: 58, opacity: 0.9 };
+  s.goals.push(g);
+  s.tasks[idiomas.taskIds[0]].goalIds.push(g.id);
+  return s;
+}
+
+function validColor(c, d) { return typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c) ? c : d; }
+
+/* Convierte cualquier objeto (guardado o importado) en un estado coherente */
+function normalize(o) {
+  if (!o || typeof o !== 'object' || !Array.isArray(o.boxes)) throw new Error('Formato no válido');
+  const tasksIn = Array.isArray(o.tasks) ? o.tasks : Object.values(o.tasks || {});
+  const tasks = {};
+  for (const t of tasksIn) {
+    if (!t || t.id == null) continue;
+    const id = String(t.id);
+    tasks[id] = {
+      id, boxId: String(t.boxId ?? ''), title: String(t.title ?? ''), note: String(t.note ?? ''),
+      done: !!t.done, date: typeof t.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.date) ? t.date : '',
+      priority: ['low', 'medium', 'high'].includes(t.priority) ? t.priority : '',
+      goalIds: Array.isArray(t.goalIds) ? [...new Set(t.goalIds.map(String))] : [],
+      inFocus: false, createdAt: num(t.createdAt, Date.now()), doneAt: t.doneAt ?? null
+    };
+  }
+  const boxes = [], boxMap = {};
+  let zTop = 1;
+  for (const b of o.boxes) {
+    if (!b || b.id == null || boxMap[b.id]) continue;
+    const nb = {
+      id: String(b.id), title: String(b.title ?? 'Caja'), color: validColor(b.color, '#0A84FF'),
+      x: num(b.x, 0), y: num(b.y, 0), w: Math.max(MINW, num(b.w, 320)), h: Math.max(MINH, num(b.h, 300)),
+      collapsed: !!b.collapsed, view: b.view === 'done' ? 'done' : 'pending', taskIds: [], z: num(b.z, 1)
+    };
+    zTop = Math.max(zTop, nb.z);
+    boxes.push(nb); boxMap[nb.id] = nb;
+  }
+  const placed = new Set();
+  for (const b of o.boxes) {
+    const nb = b && boxMap[b.id]; if (!nb || !Array.isArray(b.taskIds)) continue;
+    for (const raw of b.taskIds) {
+      const id = String(raw), t = tasks[id];
+      if (t && !placed.has(id)) { placed.add(id); t.boxId = nb.id; nb.taskIds.push(id); }
+    }
+  }
+  for (const id of Object.keys(tasks)) {
+    if (placed.has(id)) continue;
+    const t = tasks[id], nb = boxMap[t.boxId];
+    if (nb) { nb.taskIds.push(id); placed.add(id); } else delete tasks[id];
+  }
+  const goals = [];
+  for (const g of (Array.isArray(o.goals) ? o.goals : [])) {
+    if (!g || g.id == null) continue;
+    goals.push({
+      id: String(g.id), text: String(g.text ?? 'Objetivo'), color: validColor(g.color, '#FFD60A'),
+      x: num(g.x, 0), y: num(g.y, 0), fontSize: clamp(num(g.fontSize, 64), 24, 300), opacity: clamp(num(g.opacity, 0.9), 0.1, 1)
+    });
+  }
+  const gset = new Set(goals.map(g => g.id));
+  for (const t of Object.values(tasks)) t.goalIds = t.goalIds.filter(id => gset.has(id));
+  const f = o.focus || {};
+  const focus = {
+    x: num(f.x, 60), y: num(f.y, 110), w: Math.max(MINW, num(f.w, 340)), h: Math.max(MINH, num(f.h, 440)),
+    view: f.view === 'done' ? 'done' : 'pending', collapsed: !!f.collapsed, z: num(f.z, 1), taskIds: []
+  };
+  zTop = Math.max(zTop, focus.z);
+  for (const raw of (Array.isArray(f.taskIds) ? f.taskIds : [])) {
+    const id = String(raw);
+    if (tasks[id] && !focus.taskIds.includes(id)) { focus.taskIds.push(id); tasks[id].inFocus = true; }
+  }
+  const c = o.canvas || {};
+  return {
+    boxes, tasks, goals, focus,
+    canvas: { panX: num(c.panX, 0), panY: num(c.panY, 0), zoom: clamp(num(c.zoom, 1), ZMIN, ZMAX) },
+    zTop
+  };
+}
+
+function serialize() {
+  return {
+    app: 'Tablero', version: 1, savedAt: new Date().toISOString(),
+    boxes: S.boxes, tasks: Object.values(S.tasks), focus: S.focus, goals: S.goals, canvas: S.canvas
+  };
+}
+
+let S = null;
+let firstRun = false;
+try { const raw = localStorage.getItem(KEY); if (raw) S = normalize(JSON.parse(raw)); } catch (e) { S = null; }
+if (!S) { S = seedState(); firstRun = true; }
+
+let saveT = 0;
+function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 200); }
+function saveNow() {
+  clearTimeout(saveT);
+  try { localStorage.setItem(KEY, JSON.stringify(serialize())); } catch (e) { /* almacenamiento no disponible */ }
+}
+
+/* ---------- deshacer / rehacer ---------- */
+const undoStack = [], redoStack = [];
+const snap = () => JSON.stringify({ boxes: S.boxes, tasks: S.tasks, focus: S.focus, goals: S.goals });
+function pushUndo() { undoStack.push(snap()); if (undoStack.length > 150) undoStack.shift(); redoStack.length = 0; }
+function mutate(fn) { pushUndo(); fn(); save(); render(); }
+function restore(json) {
+  const o = JSON.parse(json);
+  S.boxes = o.boxes; S.tasks = o.tasks; S.focus = o.focus; S.goals = o.goals;
+  S.zTop = Math.max(S.focus.z || 1, ...S.boxes.map(b => b.z || 1));
+  ui.editing = null;
+  if (ui.inline) { ui.inline.cancel(true); }
+  if (ui.goalMode && !goalById(ui.goalMode)) ui.goalMode = null;
+  closeMenu(); closeReveal();
+  save(); render();
+}
+function undo() { if (!undoStack.length) return; redoStack.push(snap()); restore(undoStack.pop()); }
+function redo() { if (!redoStack.length) return; undoStack.push(snap()); restore(redoStack.pop()); }
+
+/* ---------- accesos ---------- */
+const boxById = id => S.boxes.find(b => b.id === id);
+const container = id => (id === 'focus' ? S.focus : boxById(id));
+const goalById = id => S.goals.find(g => g.id === id);
+const colorOfTask = t => (boxById(t.boxId) || {}).color || '#98989D';
+function setInFocus(t, on) {
+  if (!t) return;
+  if (on && !t.inFocus) { t.inFocus = true; if (!S.focus.taskIds.includes(t.id)) S.focus.taskIds.push(t.id); }
+  else if (!on && t.inFocus) { t.inFocus = false; S.focus.taskIds = S.focus.taskIds.filter(x => x !== t.id); }
+}
+function placeId(arr, id, beforeId, afterId) {
+  const i = arr.indexOf(id); if (i >= 0) arr.splice(i, 1);
+  let k;
+  if (beforeId && (k = arr.indexOf(beforeId)) >= 0) arr.splice(k, 0, id);
+  else if (afterId && (k = arr.indexOf(afterId)) >= 0) arr.splice(k + 1, 0, id);
+  else arr.push(id);
+}
+
+/* =========================================================
+   Interfaz: estado efímero y referencias DOM
+   ========================================================= */
+const ui = { editing: null, inline: null, goalMode: null, search: '', matches: [], matchSet: new Set(), matchIdx: -1 };
+const viewport = $('#viewport'), world = $('#world'), goalsEl = $('#goals'), boxesEl = $('#boxes');
+const qInput = $('#q');
+let G = null;              // gesto activo
+let D = null;              // arrastre de tarea activo
+let revealed = null;       // fila con swipe abierto
+let pendingTap = null;     // toque pendiente de confirmar con click
+let lastPointerType = 'mouse';
+const pointers = new Map();
+const dropLine = document.createElement('div'); dropLine.className = 'drop-line';
+
+/* ---------- transformaciones del lienzo ---------- */
+function toWorld(x, y) { const c = S.canvas; return { x: (x - c.panX) / c.zoom, y: (y - c.panY) / c.zoom }; }
+function applyTransform() {
+  const { panX, panY, zoom } = S.canvas;
+  world.style.transform = `translate(${panX}px,${panY}px) scale(${zoom})`;
+  world.style.setProperty('--iz', (1 / zoom).toFixed(4));
+  let gs = 24 * zoom; while (gs < 14) gs *= 2;
+  viewport.style.backgroundSize = `${gs}px ${gs}px`;
+  viewport.style.backgroundPosition = `${panX}px ${panY}px`;
+  $('#zoomLbl').textContent = Math.round(zoom * 100) + '%';
+}
+let animT = 0;
+function stopViewAnim() { clearTimeout(animT); world.classList.remove('anim'); viewport.classList.remove('anim'); }
+function setView(panX, panY, zoom, animate) {
+  zoom = clamp(zoom, ZMIN, ZMAX);
+  if (animate) {
+    world.classList.add('anim'); viewport.classList.add('anim');
+    clearTimeout(animT); animT = setTimeout(stopViewAnim, 420);
+  }
+  S.canvas.panX = panX; S.canvas.panY = panY; S.canvas.zoom = zoom;
+  applyTransform(); save();
+}
+function zoomAt(x, y, z) {
+  z = clamp(z, ZMIN, ZMAX);
+  const w = toWorld(x, y);
+  S.canvas.zoom = z; S.canvas.panX = x - w.x * z; S.canvas.panY = y - w.y * z;
+  applyTransform(); save();
+}
+function zoomTo(z) {
+  const cx = innerWidth / 2, cy = innerHeight / 2, w = toWorld(cx, cy);
+  z = clamp(z, ZMIN, ZMAX);
+  setView(cx - w.x * z, cy - w.y * z, z, true);
+}
+function centerAll(animate = true) {
+  const els = [...$$('.box', boxesEl), ...$$('.goal', goalsEl)];
+  if (!els.length) return;
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  for (const el of els) {
+    x1 = Math.min(x1, el.offsetLeft); y1 = Math.min(y1, el.offsetTop);
+    x2 = Math.max(x2, el.offsetLeft + el.offsetWidth); y2 = Math.max(y2, el.offsetTop + el.offsetHeight);
+  }
+  const top = 66, bottom = 80, pad = 24;
+  const W = innerWidth - pad * 2, H = innerHeight - top - bottom - pad * 2;
+  const z = clamp(Math.min(W / (x2 - x1), H / (y2 - y1), 1), ZMIN, ZMAX);
+  const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
+  setView(innerWidth / 2 - cx * z, top + pad + H / 2 - cy * z, z, animate);
+}
+function ensureVisible(el) {
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  const vv = window.visualViewport;
+  const topLim = 64, botLim = (vv ? vv.height + vv.offsetTop : innerHeight) - 12, leftLim = 8, rightLim = innerWidth - 8;
+  let dx = 0, dy = 0;
+  if (r.bottom > botLim) dy = botLim - r.bottom;
+  if (r.top + dy < topLim) dy = topLim - r.top;
+  if (r.right > rightLim) dx = rightLim - r.right;
+  if (r.left + dx < leftLim) dx = leftLim - r.left;
+  if (dx || dy) setView(S.canvas.panX + dx, S.canvas.panY + dy, S.canvas.zoom, true);
+}
+
+/* =========================================================
+   Render
+   ========================================================= */
+function computeMatches() {
+  const nq = norm(ui.search.trim());
+  ui.matches = [];
+  if (nq) {
+    const ordered = [...S.boxes].sort((a, b) => (a.y - b.y) || (a.x - b.x));
+    for (const b of ordered) for (const id of b.taskIds) {
+      const t = S.tasks[id];
+      if (t && norm(t.title + '\n' + t.note).includes(nq)) ui.matches.push(id);
+    }
+  }
+  ui.matchSet = new Set(ui.matches);
+  if (ui.matchIdx >= ui.matches.length) ui.matchIdx = ui.matches.length - 1;
+}
+
+function segHTML(view, p, d) {
+  return `<div class="seg" role="tablist">
+    <button data-view="pending" class="${view === 'pending' ? 'on' : ''}" role="tab">Pendientes <b>${p}</b></button>
+    <button data-view="done" class="${view === 'done' ? 'on' : ''}" role="tab">Completadas <b>${d}</b></button>
+  </div>`;
+}
+
+function rowHTML(t, src, color) {
+  if (ui.editing && !ui.editing.draft && ui.editing.taskId === t.id && ui.editing.src === src) return editorHTML(t, src, color);
+  const inF = src === 'focus';
+  const cls = ['task'];
+  if (t.done) cls.push('done');
+  if (t.inFocus && !inF) cls.push('infocus');
+  if (ui.goalMode) cls.push(t.goalIds.includes(ui.goalMode) ? 'hl' : 'dim');
+  if (ui.matchSet.has(t.id)) cls.push('match');
+  const meta = [];
+  if (t.date) {
+    const over = !t.done && t.date < todayStr();
+    meta.push(`<span class="meta-date${over ? ' over' : ''}">${ICON.cal}${esc(fmtDate(t.date))}</span>`);
+  }
+  if (inF) {
+    const b = boxById(t.boxId);
+    if (b) meta.push(`<span class="pill origin" style="--d:${b.color}"><i class="dot"></i>${esc(short(b.title, 26))}</span>`);
+  } else if (t.inFocus) {
+    meta.push(`<span class="pill tag-focus">${ICON.focusSm}en Foco</span>`);
+  }
+  for (const gid of t.goalIds) {
+    const g = goalById(gid);
+    if (g) meta.push(`<span class="pill" style="--d:${g.color}" title="${esc(g.text)}"><i class="dot"></i>${esc(short(g.text, 22))}</span>`);
+  }
+  const prio = t.priority ? `<span class="prio">${PRIO[t.priority]}</span>` : '';
+  const title = t.title ? esc(t.title) : '<span class="untitled">Sin título</span>';
+  const act = inF ? '<button class="swipe-act" data-act="unfocus">Quitar</button>' : '<button class="swipe-act" data-act="delete">Eliminar</button>';
+  return `<div class="${cls.join(' ')}" data-task="${t.id}" data-src="${src}" style="--c:${color}">
+    <div class="task-actions">${act}</div>
+    <div class="task-inner">
+      <button class="check" aria-label="${t.done ? 'Marcar como pendiente' : 'Completar'}"></button>
+      <div class="task-body"><div class="task-title">${prio}${title}</div>${t.note ? `<div class="task-note">${esc(t.note)}</div>` : ''}${meta.length ? `<div class="task-meta">${meta.join('')}</div>` : ''}</div>
+      ${inF ? `<button class="unfocus" aria-label="Quitar de Foco" title="Quitar de Foco">${ICON.minus}</button>` : ''}
+    </div>
+  </div>`;
+}
+
+function editorHTML(t, src, color) {
+  const draft = !t;
+  const v = t || { title: '', note: '', date: '', priority: '', goalIds: [], inFocus: false };
+  const prio = [['', 'Ninguna'], ['low', 'Baja'], ['medium', 'Media'], ['high', 'Alta']]
+    .map(([k, l]) => `<button type="button" data-p="${k}" class="${v.priority === k ? 'on' : ''}">${l}</button>`).join('');
+  const chips = S.goals.length
+    ? S.goals.map(g => `<button type="button" class="chip${v.goalIds.includes(g.id) ? ' on' : ''}" data-goal="${g.id}" style="--d:${g.color}"><i class="dot"></i>${esc(short(g.text, 24))}</button>`).join('')
+    : '<span class="muted">Aún no hay objetivos. Crea uno con “+ Objetivo”.</span>';
+  return `<div class="task editing" data-task="${t ? t.id : ''}" data-src="${src}" data-focus="${v.inFocus ? 1 : 0}" style="--c:${color}">
+    <div class="editor">
+      <input class="ed-title" type="text" value="${esc(v.title)}" placeholder="${draft ? 'Nueva tarea' : 'Título'}" enterkeyhint="${draft ? 'next' : 'done'}" autocomplete="off">
+      <textarea class="ed-note" rows="1" placeholder="Nota">${esc(v.note)}</textarea>
+      <div class="ed-row"><label>Fecha</label><input class="ed-date" type="date" value="${esc(v.date)}"><button type="button" class="ib ed-date-clear" aria-label="Quitar fecha">×</button></div>
+      <div class="ed-row"><label>Prioridad</label><div class="seg small ed-prio">${prio}</div></div>
+      <div class="ed-row top"><label>Objetivos</label><div class="chips">${chips}</div></div>
+      <div class="ed-actions">
+        <button type="button" class="btn ed-focus${v.inFocus ? ' on' : ''}">${v.inFocus ? 'Quitar de Foco' : 'Añadir a Foco'}</button>
+        ${draft ? '' : '<button type="button" class="btn danger ed-del">Eliminar</button>'}
+        <span class="grow"></span>
+        <button type="button" class="btn primary ed-done">Listo</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function boxHTML(b) {
+  const all = b.taskIds.map(id => S.tasks[id]).filter(Boolean);
+  const pend = all.filter(t => !t.done), done = all.filter(t => t.done);
+  const shown = b.view === 'done' ? done : pend;
+  const draft = ui.editing && ui.editing.draft && ui.editing.src === b.id;
+  const hasHl = !!ui.goalMode && all.some(t => t.goalIds.includes(ui.goalMode));
+  let rows = shown.map(t => rowHTML(t, b.id, b.color)).join('');
+  if (draft) rows += editorHTML(null, b.id, b.color);
+  if (!shown.length && !draft) rows = `<div class="empty">${b.view === 'done' ? 'Nada completado todavía' : 'Sin pendientes'}</div>`;
+  return `<section class="box${b.collapsed ? ' collapsed' : ''}${hasHl ? ' has-hl' : ''}" data-box="${b.id}" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px;z-index:${b.z};--c:${b.color}">
+    <header class="box-head"><h2 class="box-title">${esc(b.title)}</h2><span class="box-count">${pend.length}</span><button class="ib box-add" aria-label="Añadir tarea" title="Añadir tarea">${ICON.plusLg}</button><button class="ib box-more" aria-label="Opciones de la caja">${ICON.more}</button></header>
+    ${segHTML(b.view, pend.length, done.length)}
+    <div class="list" data-list="${b.id}">${rows}</div>
+    <div class="resize" aria-hidden="true"></div>
+  </section>`;
+}
+
+function focusHTML() {
+  const f = S.focus;
+  const all = f.taskIds.map(id => S.tasks[id]).filter(Boolean);
+  const pend = all.filter(t => !t.done), done = all.filter(t => t.done);
+  const shown = f.view === 'done' ? done : pend;
+  const hasHl = !!ui.goalMode && all.some(t => t.goalIds.includes(ui.goalMode));
+  let rows = shown.map(t => rowHTML(t, 'focus', colorOfTask(t))).join('');
+  if (!shown.length) rows = `<div class="empty">${f.view === 'done' ? 'Aún no hay tareas completadas en Foco.' : 'Arrastra aquí las tareas de cualquier caja en las que quieras concentrarte.'}</div>`;
+  return `<section class="box focus${f.collapsed ? ' collapsed' : ''}${hasHl ? ' has-hl' : ''}" data-box="focus" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;z-index:${f.z};--c:#FF9F0A">
+    <header class="box-head"><span class="focus-icon">${ICON.focus}</span><h2 class="box-title">Foco</h2><span class="box-count">${pend.length}</span><button class="ib box-more" aria-label="Opciones de Foco">${ICON.more}</button></header>
+    ${segHTML(f.view, pend.length, done.length)}
+    <div class="list" data-list="focus">${rows}</div>
+    ${done.length ? `<div class="focus-foot"><button class="clear-done">Limpiar completadas (${done.length})</button></div>` : ''}
+    <div class="resize" aria-hidden="true"></div>
+  </section>`;
+}
+
+function goalHTML(g) {
+  const ts = Object.values(S.tasks).filter(t => t.goalIds.includes(g.id));
+  const done = ts.filter(t => t.done).length;
+  const pct = ts.length ? (done / ts.length) * 100 : 0;
+  const bh = Math.max(3, Math.round(g.fontSize * 0.06));
+  return `<div class="goal${ui.goalMode === g.id ? ' active' : ''}" data-goal="${g.id}" style="left:${g.x}px;top:${g.y}px;--gc:${g.color};--o:${g.opacity};--fs:${g.fontSize}px;--bh:${bh}px">
+    <div class="goal-text" style="font-size:${g.fontSize}px">${esc(g.text)}</div>
+    <div class="goal-bar"><i style="width:${pct.toFixed(1)}%"></i></div>
+    <div class="goal-count">${done}/${ts.length} ${ts.length === 1 ? 'tarea' : 'tareas'}</div>
+    <button class="goal-more" aria-label="Opciones del objetivo">${ICON.more}</button>
+    <div class="goal-resize" aria-hidden="true"></div>
+  </div>`;
+}
+
+function render() {
+  const scrolls = {};
+  $$('.list', boxesEl).forEach(l => { scrolls[l.dataset.list] = l.scrollTop; });
+  revealed = null;
+  computeMatches();
+  document.body.classList.toggle('goal-mode', !!ui.goalMode);
+  const gm = ui.goalMode && goalById(ui.goalMode);
+  boxesEl.style.setProperty('--g', gm ? gm.color : 'transparent');
+  goalsEl.innerHTML = S.goals.map(goalHTML).join('');
+  boxesEl.innerHTML = S.boxes.map(boxHTML).join('') + focusHTML();
+  $$('.list', boxesEl).forEach(l => {
+    if (scrolls[l.dataset.list] != null) l.scrollTop = scrolls[l.dataset.list];
+    l.classList.toggle('scrolls', l.scrollHeight > l.clientHeight + 1);
+  });
+  updateChrome();
+}
+
+function updateChrome() {
+  $('#undoBtn').disabled = !undoStack.length;
+  $('#redoBtn').disabled = !redoStack.length;
+  const has = !!ui.search.trim();
+  $('#searchBar').classList.toggle('has', !!ui.search);
+  const n = ui.matches.length;
+  $('#qcount').textContent = has ? (n ? `${ui.matchIdx >= 0 ? ui.matchIdx + 1 : '–'}/${n}` : 'Sin resultados') : '';
+}
+
+/* =========================================================
+   Acciones
+   ========================================================= */
+function nextColor(list) {
+  const used = {};
+  for (const x of list) used[x.color] = (used[x.color] || 0) + 1;
+  let best = PALETTE[0][1], bestN = Infinity;
+  for (const [, c] of PALETTE) { const n = used[c] || 0; if (n < bestN) { best = c; bestN = n; } }
+  return best;
+}
+
+function addBoxAt(wx, wy, centered) {
+  let id;
+  mutate(() => {
+    const b = {
+      id: uid(), title: 'Nueva caja', color: nextColor(S.boxes),
+      x: Math.round(centered ? wx - 160 : wx), y: Math.round(centered ? wy - 60 : wy),
+      w: 320, h: 300, collapsed: false, view: 'pending', taskIds: [], z: ++S.zTop
+    };
+    S.boxes.push(b); id = b.id;
+  });
+  startRenameBox(id);
+}
+
+function addGoalAt(wx, wy) {
+  let id;
+  mutate(() => {
+    const g = { id: uid(), text: 'Nuevo objetivo', color: nextColor(S.goals), x: Math.round(wx), y: Math.round(wy), fontSize: 64, opacity: 0.9 };
+    S.goals.push(g); id = g.id;
+  });
+  startEditGoal(id);
+}
+
+function duplicateBox(id) {
+  const b = boxById(id); if (!b) return;
+  mutate(() => {
+    const nb = { ...b, id: uid(), title: b.title + ' (copia)', x: b.x + 40, y: b.y + 40, taskIds: [], z: ++S.zTop };
+    for (const tid of b.taskIds) {
+      const t = S.tasks[tid]; if (!t) continue;
+      const nt = { ...t, id: uid(), boxId: nb.id, goalIds: [...t.goalIds], inFocus: false, createdAt: Date.now() };
+      S.tasks[nt.id] = nt; nb.taskIds.push(nt.id);
+    }
+    S.boxes.push(nb);
+  });
+  toast('Caja duplicada');
+}
+
+async function deleteBoxConfirm(id) {
+  const b = boxById(id); if (!b) return;
+  const n = b.taskIds.length;
+  const k = b.taskIds.filter(tid => S.tasks[tid] && S.tasks[tid].inFocus).length;
+  let msg = n ? (n === 1 ? 'Se eliminará también su tarea.' : `Se eliminarán también sus ${n} tareas.`) : 'La caja está vacía.';
+  if (k) msg += ` ${k === 1 ? 'Una está' : k + ' están'} en Foco y saldrá${k > 1 ? 'n' : ''} de allí.`;
+  if (!(await confirmDialog(`¿Eliminar «${b.title}»?`, msg))) return;
+  mutate(() => {
+    for (const tid of b.taskIds) delete S.tasks[tid];
+    S.focus.taskIds = S.focus.taskIds.filter(x => S.tasks[x]);
+    S.boxes = S.boxes.filter(x => x.id !== id);
+  });
+  toastUndo('Eliminado');
+}
+
+function deleteTask(id) {
+  const t = S.tasks[id]; if (!t) return;
+  ui.editing = null;
+  mutate(() => {
+    const b = boxById(t.boxId);
+    if (b) b.taskIds = b.taskIds.filter(x => x !== id);
+    S.focus.taskIds = S.focus.taskIds.filter(x => x !== id);
+    delete S.tasks[id];
+  });
+  toastUndo('Eliminado');
+}
+
+function removeFromFocus(id) {
+  const t = S.tasks[id]; if (!t) return;
+  mutate(() => setInFocus(S.tasks[id], false));
+}
+
+function clearFocusDone() {
+  const ids = S.focus.taskIds.filter(id => S.tasks[id] && S.tasks[id].done);
+  if (!ids.length) return;
+  mutate(() => { for (const id of ids) setInFocus(S.tasks[id], false); });
+  toast(`${ids.length} quitada${ids.length > 1 ? 's' : ''} de Foco`, undoStack.length);
+}
+
+function toggleDone(id, row) {
+  const t = S.tasks[id];
+  if (!t || !row || row.classList.contains('checking') || row.classList.contains('unchecking')) return;
+  const will = !t.done;
+  row.classList.add(will ? 'checking' : 'unchecking');
+  vibrate();
+  setTimeout(() => {
+    if (!row.isConnected) return;
+    row.style.height = row.offsetHeight + 'px';
+    void row.offsetHeight;
+    row.classList.add('leaving');
+    row.style.height = '0px';
+  }, 260);
+  setTimeout(() => {
+    const t2 = S.tasks[id]; if (!t2 || t2.done === will) return;
+    mutate(() => { t2.done = will; t2.doneAt = will ? Date.now() : null; });
+  }, 540);
+}
+
+async function deleteGoalConfirm(id) {
+  const g = goalById(id); if (!g) return;
+  const n = Object.values(S.tasks).filter(t => t.goalIds.includes(id)).length;
+  const ok = await confirmDialog(`¿Eliminar el objetivo «${short(g.text, 40)}»?`,
+    n ? `Se quitará la asociación de ${n} tarea${n > 1 ? 's' : ''}. Las tareas no se borran.` : 'No tiene tareas asociadas.');
+  if (!ok) return;
+  mutate(() => {
+    S.goals = S.goals.filter(x => x.id !== id);
+    for (const t of Object.values(S.tasks)) t.goalIds = t.goalIds.filter(x => x !== id);
+    if (ui.goalMode === id) ui.goalMode = null;
+  });
+  toastUndo('Eliminado');
+}
+
+/* ---------- editor de tareas en el sitio ---------- */
+function openEditor(taskId, src) {
+  if (ui.editing) commitEditor();
+  if (!S.tasks[taskId]) return;
+  closeReveal();
+  ui.editing = { taskId, src, draft: false };
+  render();
+  focusEditor();
+}
+function openDraft(boxId) {
+  if (ui.editing) commitEditor();
+  const b = boxById(boxId); if (!b) return;
+  let ch = false;
+  if (b.collapsed) { b.collapsed = false; ch = true; }
+  if (b.view !== 'pending') { b.view = 'pending'; ch = true; }
+  if (ch) save();
+  ui.editing = { taskId: null, src: boxId, draft: true };
+  render();
+  const list = boxesEl.querySelector(`.list[data-list="${boxId}"]`);
+  if (list) list.scrollTop = list.scrollHeight;
+  focusEditor();
+}
+function focusEditor() {
+  const ed = boxesEl.querySelector('.task.editing'); if (!ed) return;
+  const inp = ed.querySelector('.ed-title');
+  inp.focus({ preventScroll: true });
+  const n = inp.value.length; try { inp.setSelectionRange(n, n); } catch (e) {}
+  autosize(ed.querySelector('.ed-note'));
+  scrollEditorIntoList(ed);
+  ensureVisible(ed);
+}
+function scrollEditorIntoList(ed) {
+  const list = ed && ed.closest('.list'); if (!list) return;
+  const boxEl = list.closest('.box');
+  const need = ed.offsetHeight + 6 - list.clientHeight;
+  if (boxEl) boxEl.style.zIndex = 99999;  // al frente mientras se edita
+  if (need > 0 && boxEl) boxEl.style.height = (boxEl.offsetHeight + need) + 'px';  // crece solo mientras se edita
+
+  const top = ed.offsetTop, bot = top + ed.offsetHeight;
+  if (bot > list.scrollTop + list.clientHeight) list.scrollTop = Math.min(top, bot - list.clientHeight);
+  else if (top < list.scrollTop) list.scrollTop = top;
+  list.classList.toggle('scrolls', list.scrollHeight > list.clientHeight + 1);
+}
+function autosize(ta) { if (!ta) return; ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
+function readEditor(ed) {
+  return {
+    title: ed.querySelector('.ed-title').value.trim(),
+    note: ed.querySelector('.ed-note').value.replace(/\s+$/, ''),
+    date: ed.querySelector('.ed-date').value || '',
+    priority: (ed.querySelector('.ed-prio .on') || {}).dataset?.p || '',
+    goalIds: $$('.chip.on', ed).map(c => c.dataset.goal),
+    inFocus: ed.dataset.focus === '1'
+  };
+}
+function commitEditor() {
+  const E = ui.editing; if (!E) return null;
+  ui.editing = null;
+  const ed = boxesEl.querySelector('.task.editing');
+  if (!ed) { render(); return null; }
+  const v = readEditor(ed);
+  if (E.draft) {
+    if (!v.title) { render(); return null; }
+    let id = null;
+    mutate(() => {
+      const b = boxById(E.src); if (!b) return;
+      const t = newTask(b.id, v.title, v.note);
+      t.date = v.date; t.priority = v.priority; t.goalIds = v.goalIds;
+      S.tasks[t.id] = t; b.taskIds.push(t.id);
+      if (v.inFocus) setInFocus(t, true);
+      id = t.id;
+    });
+    return id;
+  }
+  const t = S.tasks[E.taskId];
+  if (!t) { render(); return null; }
+  if (!v.title) v.title = t.title;
+  const same = t.title === v.title && t.note === v.note && t.date === v.date && t.priority === v.priority &&
+    [...t.goalIds].sort().join() === [...v.goalIds].sort().join() && t.inFocus === v.inFocus;
+  if (same) { render(); return t.id; }
+  mutate(() => {
+    t.title = v.title; t.note = v.note; t.date = v.date; t.priority = v.priority;
+    const keep = t.goalIds.filter(x => v.goalIds.includes(x));
+    t.goalIds = [...keep, ...v.goalIds.filter(x => !keep.includes(x))];
+    setInFocus(t, v.inFocus);
+  });
+  return t.id;
+}
+function cancelEditor() { if (!ui.editing) return; ui.editing = null; render(); }
+
+/* ---------- edición de texto en línea (títulos de caja y objetivos) ---------- */
+function selectAll(el) {
+  const r = document.createRange(); r.selectNodeContents(el);
+  const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+function startInlineEdit(el, onCommit) {
+  if (!el) return;
+  if (ui.inline) ui.inline.commit();
+  const old = el.textContent;
+  try { el.contentEditable = 'plaintext-only'; } catch (e) {}
+  if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
+  el.classList.add('inline-editing');
+  el.spellcheck = false;
+  el.focus({ preventScroll: true });
+  selectAll(el);
+  let finished = false;
+  const onKey = e => {
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+  };
+  const onPaste = e => {
+    e.preventDefault();
+    const txt = (e.clipboardData || window.clipboardData).getData('text').replace(/\s+/g, ' ');
+    document.execCommand('insertText', false, txt);
+  };
+  const onBlur = () => finish(true);
+  function finish(saveIt, silent) {
+    if (finished) return; finished = true;
+    ui.inline = null;
+    el.removeEventListener('keydown', onKey); el.removeEventListener('paste', onPaste); el.removeEventListener('blur', onBlur);
+    const v = el.textContent.replace(/\s+/g, ' ').trim();
+    el.contentEditable = 'false'; el.classList.remove('inline-editing');
+    try { window.getSelection().removeAllRanges(); } catch (e) {}
+    if (silent) return;
+    if (saveIt && v && v !== old) onCommit(v);
+    else { el.textContent = old; }
+  }
+  el.addEventListener('keydown', onKey); el.addEventListener('paste', onPaste); el.addEventListener('blur', onBlur);
+  ui.inline = { el, commit: () => finish(true), cancel: silent => finish(false, silent) };
+}
+function startRenameBox(id) {
+  const el = boxesEl.querySelector(`.box[data-box="${id}"] .box-title`);
+  ensureVisible(el && el.closest('.box-head'));
+  startInlineEdit(el, v => mutate(() => { const b = boxById(id); if (b) b.title = v; }));
+}
+function startEditGoal(id) {
+  const el = goalsEl.querySelector(`.goal[data-goal="${id}"] .goal-text`);
+  startInlineEdit(el, v => mutate(() => { const g = goalById(id); if (g) g.text = v; }));
+}
+
+/* ---------- objetivos: toque, modo resaltado ---------- */
+let lastGoalTap = { id: null, t: 0 };
+function goalTap(id) {
+  const now = Date.now();
+  if (lastGoalTap.id === id && now - lastGoalTap.t < 380) {
+    lastGoalTap = { id: null, t: 0 };
+    if (ui.goalMode !== id) { ui.goalMode = id; render(); }
+    startEditGoal(id);
+    return;
+  }
+  lastGoalTap = { id, t: now };
+  ui.goalMode = ui.goalMode === id ? null : id;
+  render();
+}
+function backgroundTap() {
+  if (ui.goalMode) { ui.goalMode = null; render(); }
+}
+
+/* =========================================================
+   Menús, diálogos y avisos
+   ========================================================= */
+let menuEl = null;
+function rectOf(el, alignRight) { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, alignRight }; }
+function closeMenu() { if (menuEl) { menuEl.remove(); menuEl = null; } }
+function openMenu(anchor, items) {
+  closeMenu();
+  const m = document.createElement('div');
+  m.className = 'menu'; m.setAttribute('role', 'menu');
+  for (const it of items) {
+    if (!it) continue;
+    if (it === 'sep') { m.insertAdjacentHTML('beforeend', '<div class="msep"></div>'); continue; }
+    if (it.type === 'label') { m.insertAdjacentHTML('beforeend', `<div class="mlabel">${esc(it.label)}</div>`); continue; }
+    if (it.type === 'swatches') {
+      const wrap = document.createElement('div'); wrap.className = 'swatches';
+      for (const [name, c] of PALETTE) {
+        const b = document.createElement('button');
+        b.className = 'sw' + (c.toLowerCase() === String(it.value).toLowerCase() ? ' on' : '');
+        b.style.setProperty('--s', c); b.title = name; b.setAttribute('aria-label', name);
+        b.onclick = () => { $$('.sw', wrap).forEach(x => x.classList.toggle('on', x === b)); it.onPick(c); };
+        wrap.appendChild(b);
+      }
+      m.appendChild(wrap); continue;
+    }
+    if (it.type === 'slider') {
+      const wrap = document.createElement('label'); wrap.className = 'mslider';
+      wrap.innerHTML = `<span>${esc(it.label)}</span><input type="range" min="${it.min}" max="${it.max}" value="${it.value}"><output>${it.value}%</output>`;
+      const r = wrap.querySelector('input'), o = wrap.querySelector('output');
+      r.oninput = () => { o.textContent = r.value + '%'; it.onInput(+r.value); };
+      r.onchange = () => it.onChange(+r.value);
+      m.appendChild(wrap); continue;
+    }
+    const b = document.createElement('button');
+    b.className = 'mi' + (it.danger ? ' danger' : ''); b.disabled = !!it.disabled; b.setAttribute('role', 'menuitem');
+    b.innerHTML = `<span>${esc(it.label)}</span>${it.icon || ''}`;
+    b.onclick = () => { closeMenu(); it.action(); };
+    m.appendChild(b);
+  }
+  document.body.appendChild(m); menuEl = m;
+  const mw = m.offsetWidth, mh = m.offsetHeight, M = 8;
+  let x = anchor.alignRight ? anchor.right - mw : anchor.left;
+  let y = anchor.bottom + 6;
+  if (y + mh > innerHeight - M) y = anchor.top - 6 - mh;
+  m.style.left = clamp(x, M, innerWidth - mw - M) + 'px';
+  m.style.top = clamp(y, M, innerHeight - mh - M) + 'px';
+  m.style.transformOrigin = anchor.alignRight ? 'top right' : 'top left';
+}
+
+function openBoxMenu(id, anchor) {
+  if (id === 'focus') {
+    const f = S.focus;
+    const nDone = f.taskIds.filter(x => S.tasks[x] && S.tasks[x].done).length;
+    openMenu(anchor, [
+      { label: f.collapsed ? 'Desplegar' : 'Plegar', icon: f.collapsed ? ICON.unfold : ICON.fold, action: () => mutate(() => { S.focus.collapsed = !S.focus.collapsed; }) },
+      { label: `Limpiar completadas${nDone ? ` (${nDone})` : ''}`, icon: ICON.check, disabled: !nDone, action: clearFocusDone },
+      { type: 'label', label: 'Foco no se puede eliminar.' }
+    ]);
+    return;
+  }
+  const b = boxById(id); if (!b) return;
+  openMenu(anchor, [
+    { label: 'Renombrar', icon: ICON.pencil, action: () => startRenameBox(id) },
+    { type: 'swatches', value: b.color, onPick: c => mutate(() => { const x = boxById(id); if (x) x.color = c; }) },
+    { label: b.collapsed ? 'Desplegar' : 'Plegar', icon: b.collapsed ? ICON.unfold : ICON.fold, action: () => mutate(() => { const x = boxById(id); if (x) x.collapsed = !x.collapsed; }) },
+    { label: 'Duplicar', icon: ICON.copy, action: () => duplicateBox(id) },
+    'sep',
+    { label: 'Eliminar caja', icon: ICON.trash, danger: true, action: () => deleteBoxConfirm(id) }
+  ]);
+}
+
+function openGoalMenu(id, anchor) {
+  const g = goalById(id); if (!g) return;
+  openMenu(anchor, [
+    { label: 'Editar texto', icon: ICON.pencil, action: () => startEditGoal(id) },
+    { type: 'swatches', value: g.color, onPick: c => mutate(() => { const x = goalById(id); if (x) x.color = c; }) },
+    { type: 'slider', label: 'Opacidad', min: 10, max: 100, value: Math.round(g.opacity * 100),
+      onInput: v => { const el = goalsEl.querySelector(`.goal[data-goal="${id}"]`); if (el) el.style.setProperty('--o', v / 100); },
+      onChange: v => mutate(() => { const x = goalById(id); if (x) x.opacity = v / 100; }) },
+    'sep',
+    { label: 'Eliminar objetivo', icon: ICON.trash, danger: true, action: () => deleteGoalConfirm(id) }
+  ]);
+}
+
+function openTaskMenu(id, src, anchor) {
+  const t = S.tasks[id]; if (!t) return;
+  openMenu(anchor, [
+    { label: 'Editar', icon: ICON.pencil, action: () => openEditor(id, src) },
+    { label: t.done ? 'Marcar como pendiente' : 'Completar', icon: ICON.check, action: () => mutate(() => { const x = S.tasks[id]; x.done = !x.done; x.doneAt = x.done ? Date.now() : null; }) },
+    t.inFocus
+      ? { label: 'Quitar de Foco', icon: ICON.focusSm, action: () => removeFromFocus(id) }
+      : { label: 'Añadir a Foco', icon: ICON.focusSm, action: () => mutate(() => setInFocus(S.tasks[id], true)) },
+    'sep',
+    { label: 'Eliminar tarea', icon: ICON.trash, danger: true, action: () => deleteTask(id) }
+  ]);
+}
+
+function openCreateMenu(cx, cy) {
+  const w = toWorld(cx, cy);
+  openMenu({ left: cx, right: cx, top: cy, bottom: cy }, [
+    { label: 'Nueva caja aquí', icon: ICON.box, action: () => addBoxAt(w.x, w.y, false) },
+    { label: 'Nuevo objetivo aquí', icon: ICON.goal, action: () => addGoalAt(w.x, w.y) }
+  ]);
+}
+
+function confirmDialog(title, msg, okLabel = 'Eliminar', danger = true) {
+  return new Promise(res => {
+    closeMenu();
+    const ov = document.createElement('div');
+    ov.className = 'overlay';
+    ov.innerHTML = `<div class="alert" role="alertdialog" aria-modal="true"><h3>${esc(title)}</h3>${msg ? `<p>${esc(msg)}</p>` : ''}<div class="btns"><button class="cancel">Cancelar</button><button class="ok${danger ? ' danger' : ''}">${esc(okLabel)}</button></div></div>`;
+    const done = v => { ov.remove(); document.removeEventListener('keydown', kd, true); res(v); };
+    const kd = e => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); }
+      else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); done(true); }
+    };
+    ov.querySelector('.cancel').onclick = () => done(false);
+    ov.querySelector('.ok').onclick = () => done(true);
+    ov.addEventListener('pointerdown', e => { if (e.target === ov) done(false); });
+    document.addEventListener('keydown', kd, true);
+    document.body.appendChild(ov);
+    ov.querySelector('.ok').focus({ preventScroll: true });
+  });
+}
+
+let toastT = 0;
+const toastEl = $('#toast');
+function hideToast() { toastEl.classList.remove('show'); }
+function toast(msg, undoMark) {
+  toastEl.innerHTML = `<span>${esc(msg)}</span>` + (undoMark != null ? '<span class="tsep">·</span><button type="button">Deshacer</button>' : '');
+  if (undoMark != null) {
+    toastEl.querySelector('button').onclick = () => {
+      while (undoStack.length && undoStack.length >= undoMark) undo();
+      hideToast();
+    };
+  }
+  toastEl.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(hideToast, undoMark != null ? 5000 : 2200);
+}
+function toastUndo(msg) { toast(msg, undoStack.length); }
+
+/* =========================================================
+   Gestos (Pointer Events: dedo y ratón por igual)
+   ========================================================= */
+function endGesture() { G = null; stopAutoPan(); }
+
+let apRaf = 0;
+function startAutoPan(g) {
+  stopAutoPan();
+  const step = () => {
+    if (G !== g) return;
+    const p = g.last;
+    if (p) {
+      const m = 56, sp = 15, W = innerWidth, H = innerHeight;
+      let vx = 0, vy = 0;
+      if (p.x < m) vx = sp * (1 - p.x / m); else if (p.x > W - m) vx = -sp * (1 - (W - p.x) / m);
+      if (p.y < m) vy = sp * (1 - p.y / m); else if (p.y > H - m) vy = -sp * (1 - (H - p.y) / m);
+      if (vx || vy) { S.canvas.panX += vx; S.canvas.panY += vy; applyTransform(); }
+      if (g.update) g.update();
+    }
+    apRaf = requestAnimationFrame(step);
+  };
+  apRaf = requestAnimationFrame(step);
+}
+function stopAutoPan() { cancelAnimationFrame(apRaf); apRaf = 0; }
+
+/* --- desplazar lienzo (y pulsación larga en vacío) --- */
+function startPan(e, from) {
+  const sx = from ? from.x : e.clientX, sy = from ? from.y : e.clientY;
+  const p0x = S.canvas.panX, p0y = S.canvas.panY;
+  let moved = !!from, lp = 0;
+  const g = G = {
+    id: e.pointerId, canPinch: true,
+    move(ev) {
+      if (ev.pointerId !== g.id) return;
+      const dx = ev.clientX - sx, dy = ev.clientY - sy;
+      if (!moved) {
+        if (Math.hypot(dx, dy) < 5) return;
+        moved = true; clearTimeout(lp); viewport.classList.add('panning');
+      }
+      S.canvas.panX = p0x + dx; S.canvas.panY = p0y + dy; applyTransform();
+    },
+    up(ev) {
+      if (ev.pointerId !== g.id) return;
+      clearTimeout(lp); endGesture(); viewport.classList.remove('panning');
+      if (moved) save(); else backgroundTap();
+    },
+    cancel() { clearTimeout(lp); endGesture(); viewport.classList.remove('panning'); }
+  };
+  if (from) viewport.classList.add('panning');
+  else if (e.pointerType !== 'mouse') {
+    lp = setTimeout(() => {
+      if (G === g && !moved) { endGesture(); vibrate(); openCreateMenu(sx, sy); }
+    }, 520);
+  }
+  return g;
+}
+
+/* --- pellizco con dos dedos --- */
+function startPinch() {
+  const [a, b] = [...pointers.values()];
+  const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) || 1;
+  const mid = (p, q) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+  const d0 = dist(a, b), m0 = mid(a, b), z0 = S.canvas.zoom;
+  const wp = toWorld(m0.x, m0.y);
+  viewport.classList.add('panning');
+  G = {
+    id: null, canPinch: false, blockScroll: true,
+    move() {
+      if (pointers.size < 2) return;
+      const [p, q] = [...pointers.values()];
+      const z = clamp(z0 * dist(p, q) / d0, ZMIN, ZMAX), m = mid(p, q);
+      S.canvas.zoom = z; S.canvas.panX = m.x - wp.x * z; S.canvas.panY = m.y - wp.y * z;
+      applyTransform();
+    },
+    up() { endGesture(); viewport.classList.remove('panning'); save(); },
+    cancel() { endGesture(); viewport.classList.remove('panning'); save(); }
+  };
+}
+
+/* --- mover caja (cabecera) --- */
+function startBoxDrag(e, boxEl) {
+  const id = boxEl.dataset.box, b = container(id); if (!b) return;
+  const onTitle = !!e.target.closest('.box-title');
+  const w0 = toWorld(e.clientX, e.clientY), gx = w0.x - b.x, gy = w0.y - b.y;
+  const sx = e.clientX, sy = e.clientY;
+  let moved = false;
+  if (b.z !== S.zTop) { b.z = ++S.zTop; boxEl.style.zIndex = b.z; save(); }
+  const g = G = {
+    id: e.pointerId, canPinch: true, blockScroll: true, last: { x: sx, y: sy },
+    move(ev) {
+      if (ev.pointerId !== g.id) return;
+      g.last = { x: ev.clientX, y: ev.clientY };
+      if (!moved) {
+        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
+        moved = true; g.canPinch = false; boxEl.classList.add('dragging'); startAutoPan(g);
+      }
+      g.update();
+    },
+    update() {
+      if (!moved) return;
+      const w = toWorld(g.last.x, g.last.y);
+      g.nx = Math.round(w.x - gx); g.ny = Math.round(w.y - gy);
+      boxEl.style.left = g.nx + 'px'; boxEl.style.top = g.ny + 'px';
+    },
+    up(ev) {
+      if (ev.pointerId !== g.id) return;
+      endGesture(); boxEl.classList.remove('dragging');
+      if (moved) { if (g.nx !== b.x || g.ny !== b.y) mutate(() => { b.x = g.nx; b.y = g.ny; }); }
+      else if (onTitle && id !== 'focus') pendingTap = { kind: 'title', id, t: Date.now() };
+    },
+    cancel() { endGesture(); boxEl.classList.remove('dragging'); boxEl.style.left = b.x + 'px'; boxEl.style.top = b.y + 'px'; }
+  };
+}
+
+/* --- redimensionar caja --- */
+function startBoxResize(e, boxEl) {
+  const id = boxEl.dataset.box, b = container(id); if (!b) return;
+  const sx = e.clientX, sy = e.clientY, w0 = b.w, h0 = b.h, z = S.canvas.zoom;
+  let nw = w0, nh = h0;
+  const g = G = {
+    id: e.pointerId, canPinch: false, blockScroll: true,
+    move(ev) {
+      if (ev.pointerId !== g.id) return;
+      nw = Math.round(Math.max(MINW, w0 + (ev.clientX - sx) / z));
+      nh = Math.round(Math.max(MINH, h0 + (ev.clientY - sy) / z));
+      boxEl.style.width = nw + 'px'; boxEl.style.height = nh + 'px';
+    },
+    up(ev) {
+      if (ev.pointerId !== g.id) return;
+      endGesture();
+      if (nw !== b.w || nh !== b.h) mutate(() => { b.w = nw; b.h = nh; });
+    },
+    cancel() { endGesture(); boxEl.style.width = b.w + 'px'; boxEl.style.height = b.h + 'px'; }
+  };
+}
+
+/* --- mover objetivo / tocar objetivo --- */
+function startGoalGesture(e, gel) {
+  const id = gel.dataset.goal, gl = goalById(id); if (!gl) return;
+  const w0 = toWorld(e.clientX, e.clientY), gx = w0.x - gl.x, gy = w0.y - gl.y;
+  const sx = e.clientX, sy = e.clientY;
+  let moved = false;
+  const g = G = {
+    id: e.pointerId, canPinch: true, blockScroll: true, last: { x: sx, y: sy },
+    move(ev) {
+      if (ev.pointerId !== g.id) return;
+      g.last = { x: ev.clientX, y: ev.clientY };
+      if (!moved) {
+        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
+        moved = true; g.canPinch = false; gel.style.cursor = 'grabbing'; startAutoPan(g);
+      }
+      g.update();
+    },
+    update() {
+      if (!moved) return;
+      const w = toWorld(g.last.x, g.last.y);
+      g.nx = Math.round(w.x - gx); g.ny = Math.round(w.y - gy);
+      gel.style.left = g.nx + 'px'; gel.style.top = g.ny + 'px';
+    },
+    up(ev) {
+      if (ev.pointerId !== g.id) return;
+      endGesture(); gel.style.cursor = '';
+      if (moved) { if (g.nx !== gl.x || g.ny !== gl.y) mutate(() => { gl.x = g.nx; gl.y = g.ny; }); }
+      else pendingTap = { kind: 'goal', id, t: Date.now() };
+    },
+    cancel() { endGesture(); gel.style.left = gl.x + 'px'; gel.style.top = gl.y + 'px'; }
+  };
+}
+
+/* --- escalar objetivo desde la esquina --- */
+function startGoalResize(e, gel) {
+  const id = gel.dataset.goal, gl = goalById(id); if (!gl) return;
+  const textEl = gel.querySelector('.goal-text');
+  const w0 = Math.max(20, textEl.offsetWidth), h0 = Math.max(20, textEl.offsetHeight), f0 = gl.fontSize;
+  const sx = e.clientX, sy = e.clientY, z = S.canvas.zoom;
+  let f = f0;
+  const g = G = {
+    id: e.pointerId, canPinch: false, blockScroll: true,
+    move(ev) {
+      if (ev.pointerId !== g.id) return;
+      const rw = (w0 + (ev.clientX - sx) / z) / w0, rh = (h0 + (ev.clientY - sy) / z) / h0;
+      f = Math.round(clamp(f0 * (rw + rh) / 2, 24, 300));
+      textEl.style.fontSize = f + 'px';
+      gel.style.setProperty('--fs', f + 'px');
+      gel.style.setProperty('--bh', Math.max(3, Math.round(f * 0.06)) + 'px');
+    },
+    up(ev) {
+      if (ev.pointerId !== g.id) return;
+      endGesture();
+      if (f !== gl.fontSize) mutate(() => { gl.fontSize = f; });
+    },
+    cancel() { endGesture(); render(); }
+  };
+}
+
+/* --- tareas: tocar (editar), deslizar (eliminar), arrastrar (reordenar/mover/Foco/objetivo) --- */
+function startTaskGesture(e, row) {
+  const id = row.dataset.task, src = row.dataset.src;
+  if (!id || !S.tasks[id]) return;
+  const list = row.closest('.list');
+  const inner = row.querySelector('.task-inner');
+  const sx = e.clientX, sy = e.clientY, touch = e.pointerType !== 'mouse';
+  const scrolls = !!list && list.classList.contains('scrolls');
+  let mode = 'pending', lp = 0, dx = 0;
+  const g = G = {
+    id: e.pointerId, canPinch: true, last: { x: sx, y: sy },
+    move(ev) {
+      if (ev.pointerId !== g.id) return;
+      g.last = { x: ev.clientX, y: ev.clientY };
+      dx = ev.clientX - sx; const dy = ev.clientY - sy;
+      if (mode === 'pending') {
+        const d = Math.hypot(dx, dy);
+        if (!touch) { if (d > 5) beginDrag(); return; }
+        if (d < 9) return;
+        clearTimeout(lp);
+        if (Math.abs(dx) > Math.abs(dy) * 1.2 && dx < 0) {
+          mode = 'swipe'; g.canPinch = false; g.blockScroll = true; inner.style.transition = 'none'; row.classList.add('swiping');
+        } else if (Math.abs(dx) > Math.abs(dy) || !scrolls) {
+          endGesture(); startPan(ev, { x: sx, y: sy }).move(ev); return;
+        } else { mode = 'native'; return; }
+      }
+      if (mode === 'swipe') inner.style.transform = `translateX(${Math.min(0, dx) / S.canvas.zoom}px)`;
+      else if (mode === 'drag') dragUpdate();
+    },
+    update() { if (mode === 'drag') dragUpdate(); },
+    up(ev) {
+      if (ev.pointerId !== g.id) return;
+      clearTimeout(lp);
+      if (mode === 'pending') { endGesture(); pendingTap = { kind: 'task', id, src, t: Date.now() }; }
+      else if (mode === 'swipe') { endGesture(); finishSwipe(row, inner, dx, src); }
+      else if (mode === 'drag') { endGesture(); dragDrop(); }
+      else endGesture();
+    },
+    cancel() {
+      clearTimeout(lp);
+      if (mode === 'drag') cleanupDrag();
+      if (mode === 'swipe') { inner.style.transition = ''; inner.style.transform = ''; setTimeout(() => row.classList.remove('swiping'), 280); }
+      endGesture();
+    }
+  };
+  function beginDrag() {
+    mode = 'drag'; g.canPinch = false; g.blockScroll = true;
+    startTaskDrag(row, id, src, sx, sy, g);
+    startAutoPan(g);
+  }
+  if (touch) lp = setTimeout(() => { if (G === g && mode === 'pending') { beginDrag(); vibrate(); } }, 380);
+}
+
+function closeReveal() {
+  if (!revealed) return;
+  const r = revealed; revealed = null;
+  if (r.inner.isConnected) { r.inner.style.transform = ''; setTimeout(() => r.row.classList.remove('swiping'), 280); }
+}
+function finishSwipe(row, inner, dx, src) {
+  inner.style.transition = '';
+  const w = row.offsetWidth * S.canvas.zoom;
+  const id = row.dataset.task;
+  if (dx < -Math.max(170, w * 0.6)) {
+    inner.style.transform = 'translateX(-110%)';
+    setTimeout(() => (src === 'focus' ? removeFromFocus(id) : deleteTask(id)), 170);
+  } else if (dx < -45) {
+    closeReveal();
+    inner.style.transform = `translateX(${-ACTW}px)`;
+    revealed = { row, inner };
+  } else { inner.style.transform = ''; setTimeout(() => row.classList.remove('swiping'), 280); }
+}
+
+function startTaskDrag(row, id, src, sx, sy, g) {
+  closeReveal();
+  const rc = row.getBoundingClientRect(), z = S.canvas.zoom;
+  const ghost = row.cloneNode(true);
+  const acts = ghost.querySelector('.task-actions'); if (acts) acts.remove();
+  ghost.classList.remove('match', 'dim', 'pulse');
+  ghost.classList.add('ghost');
+  ghost.style.width = row.offsetWidth + 'px';
+  document.body.appendChild(ghost);
+  D = { id, src, row, ghost, offX: (sx - rc.left) / z, offY: (sy - rc.top) / z, g, target: null };
+  row.classList.add('drag-src');
+  document.body.classList.add('dragging-task');
+  dragUpdate();
+}
+function clearDropMarks() {
+  $$('.drop-over,.drop-deny', boxesEl).forEach(el => el.classList.remove('drop-over', 'drop-deny'));
+  $$('.drop-goal', goalsEl).forEach(el => el.classList.remove('drop-goal'));
+}
+function dragUpdate() {
+  if (!D) return;
+  const p = D.g.last, z = S.canvas.zoom;
+  D.ghost.style.transform = `translate(${p.x - D.offX * z}px,${p.y - D.offY * z}px) scale(${z}) rotate(1.2deg)`;
+  clearDropMarks();
+  D.target = null;
+  const el = document.elementFromPoint(p.x, p.y);
+  if (!el) { dropLine.remove(); return; }
+  const boxEl = el.closest('#boxes .box');
+  const goalEl = !boxEl && el.closest('#goals .goal');
+  const t = S.tasks[D.id];
+  if (boxEl) {
+    const bid = boxEl.dataset.box;
+    if (bid === 'focus' && D.src !== 'focus' && t.inFocus) {
+      boxEl.classList.add('drop-deny'); dropLine.remove(); D.target = { type: 'deny' }; return;
+    }
+    boxEl.classList.add('drop-over');
+    const list = boxEl.querySelector('.list');
+    if (!list || boxEl.classList.contains('collapsed')) { dropLine.remove(); D.target = { type: 'list', bid }; return; }
+    const lr = list.getBoundingClientRect();
+    if (p.y < lr.top + 28) list.scrollTop -= 7; else if (p.y > lr.bottom - 28) list.scrollTop += 7;
+    const rows = $$(':scope > .task', list).filter(r => r.dataset.task !== D.id);
+    let beforeId = null, afterId = null, top = 4;
+    for (const r of rows) {
+      const rc = r.getBoundingClientRect();
+      if (p.y < rc.top + rc.height / 2) { beforeId = r.dataset.task; top = r.offsetTop; break; }
+    }
+    if (!beforeId && rows.length) { const last = rows[rows.length - 1]; afterId = last.dataset.task; top = last.offsetTop + last.offsetHeight; }
+    dropLine.style.top = top + 'px';
+    if (dropLine.parentNode !== list) list.appendChild(dropLine);
+    D.target = { type: 'list', bid, beforeId, afterId };
+  } else if (goalEl) {
+    dropLine.remove();
+    goalEl.classList.add('drop-goal');
+    D.target = { type: 'goal', gid: goalEl.dataset.goal };
+  } else dropLine.remove();
+}
+function cleanupDrag() {
+  if (!D) return;
+  D.ghost.remove(); D.row.classList.remove('drag-src');
+  dropLine.remove(); clearDropMarks();
+  document.body.classList.remove('dragging-task');
+  D = null;
+}
+function dragDrop() {
+  if (!D) return;
+  const id = D.id, tg = D.target;
+  cleanupDrag();
+  const t = S.tasks[id];
+  if (!t || !tg) return;
+  if (tg.type === 'deny') { toast('Esta tarea ya está en Foco'); return; }
+  if (tg.type === 'goal') {
+    const g = goalById(tg.gid); if (!g) return;
+    if (t.goalIds.includes(g.id)) { toast(`Ya estaba asociada a «${short(g.text, 28)}»`); return; }
+    mutate(() => { t.goalIds.push(g.id); });
+    toast(`Asociada a «${short(g.text, 28)}»`);
+    return;
+  }
+  if (tg.bid === 'focus') {
+    const before = S.focus.taskIds.join();
+    const wasIn = t.inFocus;
+    const arr = [...S.focus.taskIds];
+    placeId(arr, id, tg.beforeId, tg.afterId);
+    if (wasIn && arr.join() === before) return;
+    mutate(() => {
+      t.inFocus = true; S.focus.taskIds = arr;
+      S.focus.view = t.done ? 'done' : 'pending';
+      if (S.focus.collapsed) S.focus.collapsed = false;
+    });
+    if (!wasIn) toast('Añadida a Foco');
+    return;
+  }
+  const to = boxById(tg.bid); if (!to) return;
+  const from = boxById(t.boxId);
+  const arr = from === to ? [...to.taskIds] : [...to.taskIds];
+  placeId(arr, id, tg.beforeId, tg.afterId);
+  if (from === to && arr.join() === to.taskIds.join()) return;
+  mutate(() => {
+    if (from && from !== to) from.taskIds = from.taskIds.filter(x => x !== id);
+    t.boxId = to.id; to.taskIds = arr;
+    to.view = t.done ? 'done' : 'pending';
+  });
+  if (from !== to) toast(`Movida a «${short(to.title, 28)}»`);
+}
+
+/* ---------- entrada principal de punteros ---------- */
+viewport.addEventListener('pointerdown', e => {
+  lastPointerType = e.pointerType;
+  if (e.isPrimary) { pointers.clear(); if (G) G.cancel(); }
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  stopViewAnim();
+  if (pointers.size === 2 && e.pointerType !== 'mouse') {
+    if (!G || G.canPinch) { if (G) G.cancel(); startPinch(); }
+    return;
+  }
+  if (pointers.size > 1) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  const t = e.target;
+  if (t.closest('button, input, textarea, select, label, .editor, .inline-editing')) return;
+  let el;
+  if ((el = t.closest('.resize'))) return startBoxResize(e, el.closest('.box'));
+  if ((el = t.closest('.goal-resize'))) return startGoalResize(e, el.closest('.goal'));
+  if ((el = t.closest('.box-head'))) return startBoxDrag(e, el.closest('.box'));
+  if ((el = t.closest('.task'))) return startTaskGesture(e, el);
+  if ((el = t.closest('.goal'))) return startGoalGesture(e, el);
+  startPan(e);
+});
+window.addEventListener('pointermove', e => {
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (G) G.move(e);
+});
+window.addEventListener('pointerup', e => {
+  pointers.delete(e.pointerId);
+  if (G) G.up(e);
+});
+window.addEventListener('pointercancel', e => {
+  pointers.delete(e.pointerId);
+  if (G && (G.id === e.pointerId || G.id == null)) G.cancel();
+});
+window.addEventListener('blur', () => { pointers.clear(); if (G) G.cancel(); });
+
+// Evita el scroll nativo (iOS) mientras se arrastra algo nuestro
+document.addEventListener('touchmove', e => { if (G && G.blockScroll) e.preventDefault(); }, { passive: false });
+// Bloquea el zoom de página de Safari; en Mac el pellizco del trackpad hace zoom del lienzo
+let gz0 = 1;
+document.addEventListener('gesturestart', e => { e.preventDefault(); gz0 = S.canvas.zoom; }, { passive: false });
+document.addEventListener('gesturechange', e => {
+  e.preventDefault();
+  if (pointers.size >= 2 || lastPointerType === 'touch') return;
+  zoomAt(e.clientX || innerWidth / 2, e.clientY || innerHeight / 2, gz0 * e.scale);
+}, { passive: false });
+document.addEventListener('gestureend', e => e.preventDefault(), { passive: false });
+
+// Rueda: desplazar; Ctrl/⌘ + rueda (o pellizco en trackpad): zoom
+viewport.addEventListener('wheel', e => {
+  if (e.target.closest('.editor, textarea')) return;
+  const list = e.target.closest('.list');
+  if (!e.ctrlKey && !e.metaKey && list && list.scrollHeight > list.clientHeight) {
+    const atTop = list.scrollTop <= 0, atBot = list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
+    if ((e.deltaY < 0 && !atTop) || (e.deltaY > 0 && !atBot)) return;
+  }
+  e.preventDefault();
+  stopViewAnim();
+  const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
+  if (e.ctrlKey || e.metaKey) {
+    zoomAt(e.clientX, e.clientY, S.canvas.zoom * Math.exp(-e.deltaY * k * 0.0022));
+  } else {
+    let dx = e.deltaX * k, dy = e.deltaY * k;
+    if (e.shiftKey && !dx) { dx = dy; dy = 0; }
+    S.canvas.panX -= dx; S.canvas.panY -= dy;
+    applyTransform(); save();
+  }
+}, { passive: false });
+
+// Clics: botones y toques confirmados
+viewport.addEventListener('click', e => {
+  const btn = e.target.closest('button');
+  if (btn && viewport.contains(btn)) { handleButton(btn); return; }
+  const pt = pendingTap; pendingTap = null;
+  if (!pt || Date.now() - pt.t > 900) return;
+  if (pt.kind === 'task') {
+    const row = e.target.closest('.task');
+    if (row && row.dataset.task === pt.id) openEditor(pt.id, pt.src);
+  } else if (pt.kind === 'title') startRenameBox(pt.id);
+  else if (pt.kind === 'goal') goalTap(pt.id);
+});
+
+function handleButton(btn) {
+  const row = btn.closest('.task');
+  const tid = row && row.dataset.task;
+  const boxEl = btn.closest('.box');
+  const bid = boxEl && boxEl.dataset.box;
+  const ed = btn.closest('.task.editing');
+  if (ed) {
+    if (btn.dataset.p !== undefined) { $$('.ed-prio button', ed).forEach(b => b.classList.toggle('on', b === btn)); return; }
+    if (btn.classList.contains('chip')) { btn.classList.toggle('on'); return; }
+    if (btn.classList.contains('ed-focus')) {
+      const on = ed.dataset.focus !== '1';
+      ed.dataset.focus = on ? '1' : '0';
+      btn.classList.toggle('on', on);
+      btn.textContent = on ? 'Quitar de Foco' : 'Añadir a Foco';
+      return;
+    }
+    if (btn.classList.contains('ed-date-clear')) { ed.querySelector('.ed-date').value = ''; return; }
+    if (btn.classList.contains('ed-del')) { const id = ed.dataset.task; ui.editing = null; deleteTask(id); return; }
+    if (btn.classList.contains('ed-done')) { commitEditor(); return; }
+    return;
+  }
+  if (btn.classList.contains('check')) return toggleDone(tid, row);
+  if (btn.classList.contains('unfocus')) return removeFromFocus(tid);
+  if (btn.classList.contains('swipe-act')) { revealed = null; return btn.dataset.act === 'unfocus' ? removeFromFocus(tid) : deleteTask(tid); }
+  if (btn.dataset.view && bid) {
+    const c = container(bid);
+    if (c && c.view !== btn.dataset.view) { c.view = btn.dataset.view; save(); render(); }
+    return;
+  }
+  if (btn.classList.contains('box-more')) return openBoxMenu(bid, rectOf(btn, true));
+  if (btn.classList.contains('box-add')) return openDraft(bid);
+  if (btn.classList.contains('clear-done')) return clearFocusDone();
+  if (btn.classList.contains('goal-more')) return openGoalMenu(btn.closest('.goal').dataset.goal, rectOf(btn, true));
+}
+
+// Doble clic en un espacio vacío: menú de creación
+viewport.addEventListener('dblclick', e => {
+  if (e.target.closest('.box, .goal, .menu')) return;
+  openCreateMenu(e.clientX, e.clientY);
+});
+
+// Clic derecho (ratón)
+viewport.addEventListener('contextmenu', e => {
+  if (e.target.closest('input, textarea, .inline-editing')) return;
+  e.preventDefault();
+  if (lastPointerType !== 'mouse') return;
+  const at = { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY };
+  const row = e.target.closest('.task');
+  if (row && !row.classList.contains('editing') && row.dataset.task) return openTaskMenu(row.dataset.task, row.dataset.src, at);
+  const gel = e.target.closest('.goal');
+  if (gel) return openGoalMenu(gel.dataset.goal, at);
+  const box = e.target.closest('.box');
+  if (box) return openBoxMenu(box.dataset.box, at);
+  openCreateMenu(e.clientX, e.clientY);
+});
+
+// Teclas dentro del editor de tareas
+boxesEl.addEventListener('keydown', e => {
+  const ed = e.target.closest('.task.editing'); if (!ed) return;
+  if (e.key === 'Escape') { e.preventDefault(); cancelEditor(); return; }
+  if (e.key === 'Enter' && e.target.classList.contains('ed-title')) {
+    e.preventDefault();
+    const E = ui.editing;
+    const id = commitEditor();
+    if (E && E.draft && id) openDraft(E.src);
+  }
+});
+boxesEl.addEventListener('input', e => { if (e.target.classList.contains('ed-note')) { autosize(e.target); scrollEditorIntoList(e.target.closest('.task.editing')); } });
+
+// Toques fuera: cierran menú, editor, edición en línea o swipe (y no hacen nada más, como en iOS)
+let swallowUntil = 0;
+function consume(e) { e.stopPropagation(); e.preventDefault(); swallowUntil = Date.now() + 700; }
+document.addEventListener('pointerdown', e => {
+  swallowUntil = 0;
+  if (e.target.closest('.overlay')) return;
+  if (menuEl) { if (!menuEl.contains(e.target)) { closeMenu(); consume(e); } return; }
+  if (ui.inline) { if (!ui.inline.el.contains(e.target)) { ui.inline.commit(); consume(e); } return; }
+  if (ui.editing) {
+    const ed = boxesEl.querySelector('.task.editing');
+    if (!ed || !ed.contains(e.target)) { commitEditor(); consume(e); }
+    return;
+  }
+  if (revealed) {
+    const act = revealed.row.querySelector('.task-actions');
+    if (!act || !act.contains(e.target)) { closeReveal(); consume(e); }
+  }
+}, true);
+document.addEventListener('click', e => {
+  if (swallowUntil && Date.now() < swallowUntil) { e.stopPropagation(); e.preventDefault(); }
+  swallowUntil = 0;
+}, true);
+
+// Atajos de teclado
+document.addEventListener('keydown', e => {
+  const typing = e.target.closest && e.target.closest('input, textarea, .inline-editing');
+  const mod = e.metaKey || e.ctrlKey;
+  const k = e.key.toLowerCase();
+  if (mod && k === 'z' && !typing) { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if (mod && k === 'y' && !typing) { e.preventDefault(); redo(); }
+  else if (mod && k === 'f') { e.preventDefault(); qInput.focus(); qInput.select(); }
+  else if (e.key === 'Escape' && !typing) {
+    if (menuEl) closeMenu();
+    else if (revealed) closeReveal();
+    else if (ui.goalMode) { ui.goalMode = null; render(); }
+    else if (ui.search) clearSearch();
+  }
+});
+
+// Evita que el navegador desplace contenedores ocultos al enfocar
+viewport.addEventListener('scroll', () => { viewport.scrollTop = 0; viewport.scrollLeft = 0; });
+document.addEventListener('focusout', () => setTimeout(() => {
+  const a = document.activeElement;
+  if (!a || a === document.body) window.scrollTo(0, 0);
+}, 60));
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', () => {
+    const ed = boxesEl.querySelector('.task.editing');
+    if (ed) setTimeout(() => ensureVisible(ed), 50);
+  });
+}
+
+/* =========================================================
+   Barras, búsqueda, exportar / importar
+   ========================================================= */
+function viewCenterWorld() { return toWorld(innerWidth / 2, innerHeight / 2); }
+$('#addBoxBtn').onclick = () => { const c = viewCenterWorld(); addBoxAt(c.x, c.y, true); };
+$('#addGoalBtn').onclick = () => { const c = viewCenterWorld(); addGoalAt(c.x - 180, c.y - 50); };
+$('#centerBtn').onclick = () => centerAll(true);
+$('#zoomIn').onclick = () => zoomTo(S.canvas.zoom * 1.2);
+$('#zoomOut').onclick = () => zoomTo(S.canvas.zoom / 1.2);
+$('#zoomLbl').onclick = () => zoomTo(1);
+$('#undoBtn').onclick = undo;
+$('#redoBtn').onclick = redo;
+$('#menuBtn').onclick = e => {
+  openMenu(rectOf(e.currentTarget, true), [
+    { label: 'Exportar JSON', icon: ICON.down, action: exportJSON },
+    { label: 'Importar JSON', icon: ICON.up, action: () => $('#fileInput').click() },
+    'sep',
+    { label: 'Deshacer', icon: '<span class="muted">⌘Z</span>', disabled: !undoStack.length, action: undo },
+    { label: 'Rehacer', icon: '<span class="muted">⇧⌘Z</span>', disabled: !redoStack.length, action: redo },
+    'sep',
+    { label: 'Restablecer ejemplo', icon: ICON.reset, danger: true, action: resetExample }
+  ]);
+};
+
+function exportJSON() {
+  try {
+    const blob = new Blob([JSON.stringify(serialize(), null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `tablero-${todayStr()}.json`;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
+    toast('Tablero exportado');
+  } catch (e) { toast('No se pudo exportar'); }
+}
+$('#fileInput').addEventListener('change', async e => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  let data;
+  try { data = normalize(JSON.parse(await f.text())); }
+  catch (err) { toast('Archivo no válido'); return; }
+  const n = Object.keys(data.tasks).length;
+  const ok = await confirmDialog('¿Importar tablero?', `Contiene ${data.boxes.length} cajas, ${n} tareas y ${data.goals.length} objetivos. Reemplazará el contenido actual (puedes deshacerlo).`, 'Importar', false);
+  if (!ok) return;
+  ui.goalMode = null; ui.editing = null;
+  mutate(() => { S.boxes = data.boxes; S.tasks = data.tasks; S.focus = data.focus; S.goals = data.goals; S.zTop = data.zTop; });
+  centerAll(true);
+  toast('Tablero importado');
+});
+async function resetExample() {
+  const ok = await confirmDialog('¿Restablecer el ejemplo?', 'Se reemplazará todo por los datos de ejemplo. Puedes deshacerlo con Deshacer.', 'Restablecer');
+  if (!ok) return;
+  const s = seedState();
+  ui.goalMode = null; ui.editing = null;
+  mutate(() => { S.boxes = s.boxes; S.tasks = s.tasks; S.focus = s.focus; S.goals = s.goals; S.zTop = s.zTop; });
+  centerAll(true);
+}
+
+let qT = 0;
+qInput.addEventListener('input', () => {
+  ui.search = qInput.value; ui.matchIdx = -1;
+  render();
+  clearTimeout(qT);
+  qT = setTimeout(() => { if (ui.matches.length) gotoMatch(0); }, 420);
+});
+qInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    e.preventDefault(); clearTimeout(qT);
+    const n = ui.matches.length; if (!n) return;
+    gotoMatch(ui.matchIdx < 0 ? 0 : (ui.matchIdx + (e.shiftKey ? -1 : 1) + n) % n);
+  } else if (e.key === 'Escape') { clearSearch(); qInput.blur(); }
+});
+$('#qclear').addEventListener('click', e => { e.preventDefault(); clearSearch(); });
+function clearSearch() { clearTimeout(qT); qInput.value = ''; ui.search = ''; ui.matchIdx = -1; render(); }
+function gotoMatch(i) {
+  const id = ui.matches[i], t = S.tasks[id]; if (!t) return;
+  ui.matchIdx = i;
+  const b = boxById(t.boxId); if (!b) return;
+  const v = t.done ? 'done' : 'pending';
+  if (b.collapsed || b.view !== v) { b.collapsed = false; b.view = v; save(); }
+  render();
+  const boxEl = boxesEl.querySelector(`.box[data-box="${b.id}"]`);
+  const row = boxEl && boxEl.querySelector(`.task[data-task="${id}"]`);
+  if (!row) return;
+  const list = row.closest('.list');
+  list.scrollTop = Math.max(0, row.offsetTop - list.clientHeight / 2 + row.offsetHeight / 2);
+  const wx = b.x + boxEl.offsetWidth / 2;
+  const wy = b.y + list.offsetTop + row.offsetTop - list.scrollTop + row.offsetHeight / 2;
+  const z = Math.max(S.canvas.zoom, 0.8);
+  setView(innerWidth / 2 - wx * z, innerHeight / 2 - wy * z, z, true);
+  row.classList.add('pulse');
+}
+
+/* ---------- guardar al salir ---------- */
+window.addEventListener('pagehide', saveNow);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
+
+/* ---------- arranque ---------- */
+applyTransform();
+render();
+function initialMobileView() {
+  const z = 0.62, f = S.focus;
+  setView(16 - f.x * z, 72 - f.y * z, z, false);
+}
+if (firstRun) requestAnimationFrame(() => { innerWidth < 600 ? initialMobileView() : centerAll(false); saveNow(); });
+
+// Ganchos para pruebas automáticas
+window.__tablero = { get state() { return S; }, render, undo, redo, centerAll };
+})();
+</script>
+</body>
+</html>
