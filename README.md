@@ -9,6 +9,8 @@ Organizador visual de tareas y objetivos sobre un lienzo grande. Es un único ar
 - **Tareas** con nota, fecha, prioridad y objetivos. Se editan en el sitio, se reordenan arrastrando y se pueden mover entre cajas.
 - **Foco**: una caja principal que guarda referencias a tareas de otras cajas. Completar una tarea en Foco la completa también en su caja original.
 - **Alarmas en Foco**: las tareas en Foco pueden tener alarma (fecha y hora, o atajos como «En 15 min»). Suena dentro de la app, avisa con una notificación si diste permiso y se puede añadir al calendario del dispositivo con «Al calendario».
+- **Seguimiento (hábitos y rutinas)**: cualquier tarea puede tener seguimiento, con frecuencia (diaria, días concretos, X veces por semana o cada N días), meta (veces en total o racha seguida), cantidad opcional (ej. 30 min) y hora opcional. Marcarla registra el día de hoy: al día siguiente que toque vuelve sola a Pendientes. Muestra la racha 🔥, la mejor racha y el % de cumplimiento.
+- **Calendario**: una caja más del lienzo, que se mueve, cambia de tamaño, se minimiza y se cierra; se abre con el botón **Calendario** de abajo. Tiene vista mensual de todas las tareas con seguimiento o de una sola, y permite marcar días (también pasados, para registrar olvidos), poner la cantidad y una nota por día. Marcar en el calendario, en la caja o en Foco es lo mismo.
 - **Objetivos**: textos grandes en el fondo con una barra de progreso. Al tocar uno se resaltan sus tareas.
 - **Datos**: guardado automático en el navegador, deshacer y rehacer, exportar e importar en JSON, y buscador.
 
@@ -16,7 +18,7 @@ Organizador visual de tareas y objetivos sobre un lienzo grande. Es un único ar
 
 Abre `index.html` en el navegador, o activa GitHub Pages en *Settings → Pages* (rama `main`, carpeta `/`).
 
-Los datos se guardan en el navegador donde uses la app. Para llevarlos a otro dispositivo, usa **Exportar JSON** e **Importar JSON** en el menú ⋯.
+Los datos se guardan en el navegador donde uses la app. Para llevarlos a otro dispositivo, usa **Exportar JSON** e **Importar JSON** en el menú ⋯. Los JSON de versiones anteriores se pueden importar sin problema. El historial de seguimiento también se puede exportar a Excel (CSV).
 
 ## Sobre las alarmas
 
