@@ -260,7 +260,7 @@ body.goal-mode .goal:not(.active){opacity:calc(var(--o) * .25)}
 .alert .a-done{font-weight:600}
 
 /* seguimiento */
-.trk-pill{border:0;cursor:pointer;color:#FF9F0A;background:rgba(255,159,10,.14);font-weight:700;font-size:13px;font-family:inherit;padding-left:7px}
+.trk-pill{border:0;cursor:pointer;color:var(--tk,#FF9F0A);background:color-mix(in srgb,var(--tk,#FF9F0A) 17%,transparent);font-weight:700;font-size:13px;font-family:inherit;padding-left:7px}
 .trk-state{font-weight:600}
 .trk-state.ok{color:#30D158;background:rgba(48,209,88,.14)}
 .trk-state.rest{color:var(--text-2)}
@@ -284,6 +284,8 @@ body.goal-mode .goal:not(.active){opacity:calc(var(--o) * .25)}
 .trk-days{display:flex;gap:5px;flex-wrap:wrap}
 .trk-dow{width:30px;height:30px;border-radius:50%;border:1.5px solid #48484A;background:transparent;color:#fff;font-size:13px;font-weight:600;cursor:pointer;padding:0}
 .trk-dow.on{background:#30D158;border-color:#30D158;color:#000}
+.trk-colors{display:flex;flex-wrap:wrap;gap:8px;flex:1}
+.sw.sw-sm{width:24px;height:24px}
 .trk-inline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .trk-summary{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
 
@@ -310,14 +312,15 @@ body.goal-mode .goal:not(.active){opacity:calc(var(--o) * .25)}
 .cal-dots{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;max-width:100%;padding:0 2px}
 .cal-dots i{width:7px;height:7px;border-radius:50%;background:var(--tc)}
 .cal-dots i.part{background:linear-gradient(90deg,var(--tc) 50%,transparent 50%);box-shadow:inset 0 0 0 1.3px var(--tc)}
-.cal-dots i.miss{background:transparent;box-shadow:inset 0 0 0 1.5px rgba(255,69,58,.8)}
+.cal-dots i.miss{background:var(--tc);opacity:.26}
 .cal-dots i.fut,.cal-dots i.today{background:transparent;box-shadow:inset 0 0 0 1.5px var(--tc)}
 .cal-dots b{font-size:9px;line-height:7px;color:var(--text-2);font-weight:700}
 .cal-day.st-ok{background:var(--tc)}
 .cal-day.st-ok .n{color:#000;font-weight:700}
 .cal-day.st-ok.is-today .n{background:#000;color:#fff}
 .cal-day.st-part{background:color-mix(in srgb,var(--tc) 38%,transparent)}
-.cal-day.st-miss{background:rgba(255,69,58,.17)}
+.cal-day.st-miss{background:transparent;border:1.5px dashed rgba(255,255,255,.22)}
+.cal-day.st-miss .n{color:var(--text-2)}
 .cal-day.st-fut,.cal-day.st-today{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--tc) 75%,transparent)}
 .cal-day.st-off{background:rgba(255,255,255,.02)}
 .cal-day.st-off .n{color:var(--text-3)}
@@ -469,12 +472,25 @@ function normTracking(tr) {
     goal: { type: ['count', 'streak'].includes(g.type) ? g.type : '', value: clamp(Math.round(num(g.value, 30)), 1, 100000) },
     qty: { target: num(q.target, 0) > 0 ? num(q.target, 0) : 0, unit: String(q.unit || '').slice(0, 12) },
     time: /^\d{2}:\d{2}$/.test(tr.time || '') ? tr.time : '',
+    color: validColor(tr.color, ''),
     log,
     finished: !!tr.finished, finishedOn: isKey(tr.finishedOn) ? tr.finishedOn : '',
     alarmDay: isKey(tr.alarmDay) ? tr.alarmDay : ''
   };
 }
 const trHas = t => !!(t && t.tracking && t.tracking.enabled);
+// Color propio de cada actividad con seguimiento (como el de las cajas)
+function autoTrackColor(exceptId) {
+  const used = {};
+  for (const t of Object.values(S.tasks)) if (t.id !== exceptId && t.tracking && t.tracking.color) used[t.tracking.color] = (used[t.tracking.color] || 0) + 1;
+  let best = PALETTE[0][1], bestN = Infinity;
+  for (const [, c] of PALETTE) { const n = used[c] || 0; if (n < bestN) { best = c; bestN = n; } }
+  return best;
+}
+function fillTrackColors() {
+  for (const t of Object.values(S.tasks)) if (t.tracking && !t.tracking.color) t.tracking.color = autoTrackColor(t.id);
+}
+const trColor = t => (t.tracking && t.tracking.color) || colorOfTask(t);
 const trActive = t => trHas(t) && !t.tracking.finished;
 const qtyOn = tr => tr.qty.target > 0 || !!tr.qty.unit;
 function trEnd(tr) { let e = tr.end || ''; if (tr.finished && tr.finishedOn && (!e || tr.finishedOn < e)) e = tr.finishedOn; return e; }
@@ -738,6 +754,7 @@ let firstRun = false;
 try { const raw = localStorage.getItem(KEY); if (raw) S = normalize(JSON.parse(raw)); } catch (e) { S = null; }
 if (!S) { S = seedState(); firstRun = true; }
 if (!S.calendar) S.calendar = normCalendar(null);
+fillTrackColors();
 
 let saveT = 0;
 function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 200); }
@@ -904,7 +921,7 @@ function rowHTML(t, src, color) {
   }
   if (tAct) {
     const st = trStats(t.tracking), tr = t.tracking;
-    meta.push(`<button class="pill trk-pill" data-task="${t.id}" title="Racha actual (mejor: ${st.best}) · ${esc(freqLabel(tr))} · abrir calendario">🔥 ${st.cur}${st.unit === 'sem.' ? ' sem.' : ''}</button>`);
+    meta.push(`<button class="pill trk-pill" data-task="${t.id}" style="--tk:${trColor(t)}" title="Racha actual (mejor: ${st.best}) · ${esc(freqLabel(tr))} · abrir calendario">🔥 ${st.cur}${st.unit === 'sem.' ? ' sem.' : ''}</button>`);
     const lbl = { done: 'Hecho hoy', rest: 'Hoy no toca', week: 'Semana cumplida', ended: 'Seguimiento terminado', notyet: 'Empieza ' + fmtDate(tr.start) }[tState];
     if (lbl) meta.push(`<span class="pill trk-state ${tState === 'done' || tState === 'week' ? 'ok' : 'rest'}">${esc(lbl)}</span>`);
     if (qtyOn(tr)) {
@@ -946,12 +963,13 @@ function editorHTML(t, src, color) {
   const trOn = !!(t && trHas(t));
   const tr = (t && t.tracking) || normTracking({ enabled: false });
   const ftype = tr.freq.type;
+  const trCol = tr.color || autoTrackColor(t ? t.id : '');
   const opt = (val, lbl, cur) => `<option value="${val}"${val === cur ? ' selected' : ''}>${lbl}</option>`;
   let trkSummary = '';
   if (t && trHas(t)) {
     const st = trStats(tr);
     trkSummary = `<div class="trk-summary">
-      <span class="pill trk-pill">🔥 ${st.cur}${st.unit === 'sem.' ? ' sem.' : ''}</span>
+      <span class="pill trk-pill" style="--tk:${trCol}">🔥 ${st.cur}${st.unit === 'sem.' ? ' sem.' : ''}</span>
       <span class="pill">Mejor: ${st.best}</span>
       ${st.pct != null ? `<span class="pill">${st.pct}% · 30 días</span>` : ''}
       <span class="pill">Total: ${st.total}</span>
@@ -965,6 +983,7 @@ function editorHTML(t, src, color) {
   const trackHTML = `
       <div class="ed-row"><label>Seguimiento</label><button type="button" class="switch ed-track${trOn ? ' on' : ''}" role="switch" aria-checked="${trOn}" aria-label="Seguimiento"><i></i></button><span class="muted">Hábito o rutina con rachas</span></div>
       <div class="trk-sec" data-ftype="${ftype}" data-goal="${tr.goal.type}">
+        <div class="ed-row top"><label>Color</label><div class="trk-colors">${PALETTE.map(([n, c]) => `<button type="button" class="sw sw-sm${c === trCol ? ' on' : ''}" data-color="${c}" style="--s:${c}" title="${n}" aria-label="${n}"></button>`).join('')}</div></div>
         <div class="ed-row"><label>Frecuencia</label><select class="ed-sel trk-type">${opt('daily', 'Diaria', ftype)}${opt('weekdays', 'Días de la semana', ftype)}${opt('weekly', 'Veces por semana', ftype)}${opt('interval', 'Cada N días', ftype)}</select></div>
         <div class="ed-row trk-days-row"><label>Días</label><div class="trk-days">${DOW_SHORT.map((d, i) => `<button type="button" class="trk-dow${tr.freq.days.includes(i + 1) ? ' on' : ''}" data-dow="${i + 1}" aria-label="${DOW_LONG[i]}">${d}</button>`).join('')}</div></div>
         <div class="ed-row trk-times-row"><label>Veces</label><div class="trk-inline"><input class="ed-num trk-times" type="number" min="1" max="7" value="${tr.freq.times}"><span class="muted">por semana</span></div></div>
@@ -1055,7 +1074,7 @@ function calHTML() {
   const sel = c.selected || today;
   const list = trackedTasks();
   const ft = c.filter && S.tasks[c.filter] && trHas(S.tasks[c.filter]) ? S.tasks[c.filter] : null;
-  const ftColor = ft ? colorOfTask(ft) : '';
+  const ftColor = ft ? trColor(ft) : '';
   const [yy, mm] = month.split('-').map(Number);
   const first = `${month}-01`;
   const gridStart = addDays(first, 1 - isoDow(first));
@@ -1080,7 +1099,7 @@ function calHTML() {
       if (e && e.n) inner = '<div class="cal-dots"><b>✎</b></div>';
     } else {
       const dots = [];
-      for (const t of list) { const st = dayStatus(t, k, today); if (st !== 'off') dots.push(`<i class="${st}" style="--tc:${colorOfTask(t)}"></i>`); }
+      for (const t of list) { const st = dayStatus(t, k, today); if (st !== 'off') dots.push(`<i class="${st}" style="--tc:${trColor(t)}"></i>`); }
       inner = dots.length ? `<div class="cal-dots">${dots.slice(0, 6).join('')}${dots.length > 6 ? '<b>+' + (dots.length - 6) + '</b>' : ''}</div>` : '';
     }
     cells += `<button class="${cls.join(' ')}" data-day="${k}"${style} aria-label="${dateOf(k).getDate()} de ${MONTHS_FULL[dateOf(k).getMonth()]}"><span class="n">${dateOf(k).getDate()}</span>${inner}</button>`;
@@ -1093,7 +1112,7 @@ function calHTML() {
   const future = sel > today;
   let items = '';
   for (const t of dayTasks) {
-    const tr = t.tracking, e = tr.log[sel] || {}, b = boxById(t.boxId), col = colorOfTask(t);
+    const tr = t.tracking, e = tr.log[sel] || {}, b = boxById(t.boxId), col = trColor(t);
     const st = dayStatus(t, sel, today);
     const lbl = st === 'ok' ? 'Cumplido' : st === 'part' ? 'Parcial' : st === 'miss' ? 'No cumplido' : st === 'off' ? (inRange(tr, sel) ? (tr.freq.type === 'weekly' ? 'Cualquier día de la semana' : 'No tocaba') : 'Fuera del periodo') : future ? 'Programado' : 'Pendiente';
     items += `<div class="cal-item" data-task="${t.id}">
@@ -1129,10 +1148,10 @@ function calHTML() {
     stats = `<div class="cal-stats"><div class="stat wide" style="--tc:#30D158"><b>${doneToday.length} / ${dueToday.length}</b><span>Cumplidas hoy</span><div class="mbar"><i style="width:${dueToday.length ? Math.round(doneToday.length / dueToday.length * 100) : 0}%"></i></div></div></div>`;
   }
 
-  const chips = list.length ? `<div class="cal-chips"><button class="cal-chip${ft ? '' : ' on'}" data-filter="">Todas</button>${list.map(t => `<button class="cal-chip${ft === t ? ' on' : ''}" data-filter="${t.id}" style="--d:${colorOfTask(t)}"><i class="dot"></i>${esc(short(t.title || 'Sin título', 20))}</button>`).join('')}</div>` : '';
+  const chips = list.length ? `<div class="cal-chips"><button class="cal-chip${ft ? '' : ' on'}" data-filter="">Todas</button>${list.map(t => `<button class="cal-chip${ft === t ? ' on' : ''}" data-filter="${t.id}" style="--d:${trColor(t)}"><i class="dot"></i>${esc(short(t.title || 'Sin título', 20))}</button>`).join('')}</div>` : '';
   const legend = ft
-    ? `<div class="cal-legend"><span><i style="background:${ftColor}"></i>Cumplido</span><span><i style="background:rgba(255,69,58,.5)"></i>No cumplido</span><span><i style="box-shadow:inset 0 0 0 1.5px ${ftColor}"></i>Programado</span></div>`
-    : `<div class="cal-legend"><span><i style="background:#8E8E93"></i>Cumplido</span><span><i style="box-shadow:inset 0 0 0 1.5px #8E8E93"></i>Programado</span><span><i style="box-shadow:inset 0 0 0 1.5px rgba(255,69,58,.85)"></i>No cumplido</span></div>`;
+    ? `<div class="cal-legend"><span><i style="background:${ftColor}"></i>Cumplido</span><span><i style="border:1.5px dashed rgba(255,255,255,.4)"></i>No cumplido</span><span><i style="box-shadow:inset 0 0 0 1.5px ${ftColor}"></i>Programado</span></div>`
+    : `<div class="cal-legend"><span><i style="background:#8E8E93"></i>Cumplido</span><span><i style="box-shadow:inset 0 0 0 1.5px #8E8E93"></i>Programado</span><span><i style="background:#8E8E93;opacity:.3"></i>No cumplido</span></div>`;
 
   return `<section class="box calbox${c.collapsed ? ' collapsed' : ''} has-hl" data-box="calendar" style="left:${c.x}px;top:${c.y}px;width:${c.w}px;height:${c.h}px;z-index:${c.z};--c:#FF453A">
     <header class="box-head"><span class="cal-icon">${ICON.calBig}</span><h2 class="box-title">Calendario</h2><span class="box-count">${doneToday.length}/${dueToday.length}</span>
@@ -1292,7 +1311,7 @@ function duplicateBox(id) {
     for (const tid of b.taskIds) {
       const t = S.tasks[tid]; if (!t) continue;
       const nt = { ...t, id: uid(), boxId: nb.id, goalIds: [...t.goalIds], inFocus: false, createdAt: Date.now() };
-      if (t.tracking) nt.tracking = normTracking({ ...JSON.parse(JSON.stringify(t.tracking)), log: {}, finished: false, finishedOn: '', alarmDay: '' });
+      if (t.tracking) { nt.tracking = normTracking({ ...JSON.parse(JSON.stringify(t.tracking)), log: {}, finished: false, finishedOn: '', alarmDay: '', color: '' }); S.tasks[nt.id] = nt; nt.tracking.color = autoTrackColor(nt.id); }
       S.tasks[nt.id] = nt; nb.taskIds.push(nt.id);
     }
     S.boxes.push(nb);
@@ -1526,10 +1545,11 @@ function readTrackCfg(ed) {
     goalV: +q('.trk-goalv').value || 30,
     qtyT: +q('.trk-qty').value || 0,
     unit: q('.trk-unit').value.trim(),
-    time: q('.trk-time').value || ''
+    time: q('.trk-time').value || '',
+    color: (ed.querySelector('.trk-colors .sw.on') || {}).dataset?.color || ''
   };
 }
-const trCfgKey = tr => (tr && tr.enabled ? JSON.stringify([tr.freq, tr.start, tr.end, tr.goal, tr.qty, tr.time]) : '');
+const trCfgKey = tr => (tr && tr.enabled ? JSON.stringify([tr.freq, tr.start, tr.end, tr.goal, tr.qty, tr.time, tr.color]) : '');
 function applyTracking(t, cfg) {
   if (!cfg) { if (t.tracking) t.tracking.enabled = false; return; }
   const prev = t.tracking || null;
@@ -1539,6 +1559,7 @@ function applyTracking(t, cfg) {
     start: cfg.start, end: cfg.end && cfg.end >= cfg.start ? cfg.end : '',
     goal: { type: cfg.goalType, value: cfg.goalV },
     qty: { target: cfg.qtyT, unit: cfg.unit }, time: cfg.time,
+    color: cfg.color || (prev && prev.color) || autoTrackColor(t.id),
     log: prev ? prev.log : {},
     finished: prev && prev.enabled ? prev.finished : false,
     finishedOn: prev && prev.enabled ? prev.finishedOn : '',
@@ -2273,6 +2294,7 @@ function handleButton(btn) {
       return;
     }
     if (btn.classList.contains('trk-dow')) { btn.classList.toggle('on'); return; }
+    if (btn.classList.contains('sw') && btn.closest('.trk-colors')) { $$('.trk-colors .sw', ed).forEach(b => b.classList.toggle('on', b === btn)); return; }
     if (btn.classList.contains('trk-time-clear')) { ed.querySelector('.trk-time').value = ''; return; }
     if (btn.classList.contains('trk-ics')) { const v = readEditor(ed); downloadICSRoutine(v.title, v.note, v.track); return; }
     if (btn.classList.contains('trk-cal')) { const id = ed.dataset.task; commitEditor(); openCalendar(id); return; }
@@ -2464,7 +2486,7 @@ $('#fileInput').addEventListener('change', async e => {
   const ok = await confirmDialog('¿Importar tablero?', `Contiene ${data.boxes.length} cajas, ${n} tareas y ${data.goals.length} objetivos. Reemplazará el contenido actual (puedes deshacerlo).`, 'Importar', false);
   if (!ok) return;
   ui.goalMode = null; ui.editing = null;
-  mutate(() => { S.boxes = data.boxes; S.tasks = data.tasks; S.focus = data.focus; S.goals = data.goals; S.calendar = data.calendar; S.zTop = data.zTop; });
+  mutate(() => { S.boxes = data.boxes; S.tasks = data.tasks; S.focus = data.focus; S.goals = data.goals; S.calendar = data.calendar; S.zTop = data.zTop; fillTrackColors(); });
   centerAll(true);
   toast('Tablero importado');
 });
