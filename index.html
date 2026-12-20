@@ -287,6 +287,8 @@ body.goal-mode .goal:not(.active){opacity:calc(var(--o) * .25)}
 .trk-hint{font-size:12px;line-height:1.35}
 .trk-warn{display:none;font-size:12.5px;line-height:1.35;color:#FFD60A;background:rgba(255,214,10,.1);border-radius:8px;padding:6px 9px}
 .trk-warn.on{display:block}
+.trk-fixes{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.trk-fixes .chip-sm{background:rgba(255,214,10,.18);color:#FFD60A;font-weight:600;white-space:normal;text-align:left;max-width:100%}
 .ed-sel,.ed-num,.ed-time,.ed-txt{background:var(--fill);border:0;border-radius:8px;color:#fff;font-family:inherit;font-size:14px;padding:5px 8px;color-scheme:dark;min-height:30px;outline:none}
 .ed-num{width:72px}
 .ed-txt{width:96px}
@@ -1580,6 +1582,20 @@ function possibleInPeriod(tr) {
   for (let k = tr.start, g = 0; k <= tr.end && g < 4000; k = addDays(k, 1), g++) if (scheduled(tr, k)) n++;
   return n;
 }
+// Día en que se alcanzaría la N-ésima vez programada (sin fecha de fin)
+function dayForCount(tr, n) {
+  const t2 = { ...tr, end: '', finished: false };
+  let c = 0, wk = '', wc = 0;
+  for (let k = tr.start, g = 0; g < 5000; k = addDays(k, 1), g++) {
+    if (t2.freq.type === 'weekly') {
+      const ws = weekStart(k); if (ws !== wk) { wk = ws; wc = 0; }
+      if (wc < t2.freq.times) { wc++; c++; }
+    } else if (scheduled(t2, k)) c++;
+    if (c >= n) return k;
+  }
+  return '';
+}
+const fmtLong = k => { const d = dateOf(k); return `${d.getDate()} de ${MONTHS_FULL[d.getMonth()]} de ${d.getFullYear()}`; };
 function updateTrkWarn(ed) {
   const box = ed && ed.querySelector('.trk-warn'); if (!box) return;
   const cfg = readTrackCfg(ed);
@@ -1591,7 +1607,15 @@ function updateTrkWarn(ed) {
       ? `⚠ Entre esas fechas solo hay ${max} días programados: la meta de ${tr.goal.value} veces no se puede cumplir. Baja la meta o alarga el periodo.`
       : `⚠ Entre esas fechas solo caben ${max} ${u} programados: una racha de ${tr.goal.value} no se puede lograr.`;
   }
-  box.textContent = msg; box.classList.toggle('on', !!msg);
+  if (msg) {
+    const tmp = { tracking: null, done: false }; applyTracking(tmp, cfg);
+    const tr = tmp.tracking, max = possibleInPeriod(tr), need = dayForCount(tr, tr.goal.value);
+    box.innerHTML = `${esc(msg)}<div class="trk-fixes">
+      ${need ? `<button type="button" class="chip-sm trk-fix-end" data-end="${need}">Alargar hasta ${dateOf(need).getDate()} ${MONTHS[dateOf(need).getMonth()]} ${dateOf(need).getFullYear()}</button>` : ''}
+      ${max > 0 ? `<button type="button" class="chip-sm trk-fix-goal" data-goal="${max}">Ajustar meta a ${max}</button>` : ''}
+    </div>`;
+  } else box.textContent = '';
+  box.classList.toggle('on', !!msg);
 }
 const trCfgKey = tr => (tr && tr.enabled ? JSON.stringify([tr.freq, tr.start, tr.end, tr.goal, tr.qty, tr.time, tr.color]) : '');
 function applyTracking(t, cfg) {
@@ -2338,6 +2362,8 @@ function handleButton(btn) {
       return;
     }
     if (btn.classList.contains('trk-dow')) { btn.classList.toggle('on'); updateTrkWarn(ed); return; }
+    if (btn.classList.contains('trk-fix-end')) { ed.querySelector('.trk-end').value = btn.dataset.end; updateTrkWarn(ed); toast('Fecha de fin ajustada al ' + fmtLong(btn.dataset.end)); return; }
+    if (btn.classList.contains('trk-fix-goal')) { ed.querySelector('.trk-goalv').value = btn.dataset.goal; updateTrkWarn(ed); toast('Meta ajustada a ' + btn.dataset.goal); return; }
     if (btn.classList.contains('sw') && btn.closest('.trk-colors')) { $$('.trk-colors .sw', ed).forEach(b => b.classList.toggle('on', b === btn)); return; }
     if (btn.classList.contains('trk-time-clear')) { ed.querySelector('.trk-time').value = ''; return; }
     if (btn.classList.contains('trk-ics')) { const v = readEditor(ed); downloadICSRoutine(v.title, v.note, v.track); return; }
