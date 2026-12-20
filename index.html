@@ -277,7 +277,16 @@ body.goal-mode .goal:not(.active){opacity:calc(var(--o) * .25)}
 .trk-sec:not([data-ftype="weekdays"]) .trk-days-row,
 .trk-sec:not([data-ftype="weekly"]) .trk-times-row,
 .trk-sec:not([data-ftype="interval"]) .trk-n-row{display:none}
-.trk-sec[data-goal=""] .trk-goalv{visibility:hidden}
+.trk-sec[data-goal=""] .trk-goalv-wrap{display:none}
+.trk-sec:not([data-goal="count"]) .suf-count,.trk-sec:not([data-goal="streak"]) .suf-streak{display:none}
+.ed-row.stack{flex-direction:column;align-items:stretch;gap:6px}
+.ed-row.stack>label{width:auto;padding:0;color:#d1d1d6;font-weight:600}
+.ed-row.stack>label .muted{font-weight:400}
+.trk-pairs{display:flex;flex-wrap:wrap;gap:8px 12px}
+.trk-pair{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.trk-hint{font-size:12px;line-height:1.35}
+.trk-warn{display:none;font-size:12.5px;line-height:1.35;color:#FFD60A;background:rgba(255,214,10,.1);border-radius:8px;padding:6px 9px}
+.trk-warn.on{display:block}
 .ed-sel,.ed-num,.ed-time,.ed-txt{background:var(--fill);border:0;border-radius:8px;color:#fff;font-family:inherit;font-size:14px;padding:5px 8px;color-scheme:dark;min-height:30px;outline:none}
 .ed-num{width:72px}
 .ed-txt{width:96px}
@@ -926,9 +935,9 @@ function rowHTML(t, src, color) {
     if (lbl) meta.push(`<span class="pill trk-state ${tState === 'done' || tState === 'week' ? 'ok' : 'rest'}">${esc(lbl)}</span>`);
     if (qtyOn(tr)) {
       const e = tr.log[todayStr()], q = e && e.q ? e.q : 0;
-      meta.push(`<span class="pill trk-qty">${q}${tr.qty.target ? '/' + tr.qty.target : ''}${tr.qty.unit ? ' ' + esc(tr.qty.unit) : ''}</span>`);
+      meta.push(`<span class="pill trk-qty" title="Cantidad de hoy">Hoy: ${q}${tr.qty.target ? '/' + tr.qty.target : ''}${tr.qty.unit ? ' ' + esc(tr.qty.unit) : ''}</span>`);
     }
-    if (st.goal) meta.push(`<span class="pill" title="Meta">${st.goal.reached ? '🏆 Meta cumplida' : `Meta ${st.goal.cur}/${st.goal.v}`}</span>`);
+    if (st.goal) meta.push(`<span class="pill" title="Meta">${st.goal.reached ? '🏆 Meta cumplida' : `Meta total ${st.goal.cur}/${st.goal.v}`}</span>`);
   } else if (trHas(t) && t.tracking.finished) {
     meta.push(`<span class="pill trk-state ok">Seguimiento finalizado</span>`);
   }
@@ -973,7 +982,7 @@ function editorHTML(t, src, color) {
       <span class="pill">Mejor: ${st.best}</span>
       ${st.pct != null ? `<span class="pill">${st.pct}% · 30 días</span>` : ''}
       <span class="pill">Total: ${st.total}</span>
-      ${st.goal ? `<span class="pill">${st.goal.reached ? '🏆 Meta cumplida' : `Meta ${st.goal.cur}/${st.goal.v}`}</span>` : ''}
+      ${st.goal ? `<span class="pill">${st.goal.reached ? '🏆 Meta cumplida' : `Meta total ${st.goal.cur}/${st.goal.v}`}</span>` : ''}
     </div>
     <div class="trk-summary">
       <button type="button" class="chip-sm trk-cal">${ICON.cal2} Ver calendario</button>
@@ -988,9 +997,17 @@ function editorHTML(t, src, color) {
         <div class="ed-row trk-days-row"><label>Días</label><div class="trk-days">${DOW_SHORT.map((d, i) => `<button type="button" class="trk-dow${tr.freq.days.includes(i + 1) ? ' on' : ''}" data-dow="${i + 1}" aria-label="${DOW_LONG[i]}">${d}</button>`).join('')}</div></div>
         <div class="ed-row trk-times-row"><label>Veces</label><div class="trk-inline"><input class="ed-num trk-times" type="number" min="1" max="7" value="${tr.freq.times}"><span class="muted">por semana</span></div></div>
         <div class="ed-row trk-n-row"><label>Cada</label><div class="trk-inline"><input class="ed-num trk-n" type="number" min="2" max="365" value="${tr.freq.n}"><span class="muted">días</span></div></div>
-        <div class="ed-row"><label>Desde</label><div class="trk-inline"><input class="ed-date trk-start" type="date" value="${esc(tr.start)}"><span class="muted">hasta</span><input class="ed-date trk-end" type="date" value="${esc(tr.end)}"></div></div>
-        <div class="ed-row"><label>Meta</label><div class="trk-inline"><select class="ed-sel trk-goal">${opt('', 'Sin meta', tr.goal.type)}${opt('count', 'Veces en total', tr.goal.type)}${opt('streak', 'Racha seguida', tr.goal.type)}</select><input class="ed-num trk-goalv" type="number" min="1" value="${tr.goal.value}"></div></div>
-        <div class="ed-row"><label>Cantidad</label><div class="trk-inline"><input class="ed-num trk-qty" type="number" min="0" step="any" placeholder="Meta" value="${tr.qty.target || ''}"><input class="ed-txt trk-unit" type="text" maxlength="12" placeholder="min, págs…" value="${esc(tr.qty.unit)}"><span class="muted">opcional</span></div></div>
+        <div class="ed-row stack"><label>Periodo</label><div class="trk-pairs">
+          <span class="trk-pair"><span class="muted">Desde</span><input class="ed-date trk-start" type="date" value="${esc(tr.start)}"></span>
+          <span class="trk-pair"><span class="muted">Hasta</span><input class="ed-date trk-end" type="date" value="${esc(tr.end)}" title="Opcional"></span>
+        </div></div>
+        <div class="ed-row stack"><label>Meta total <span class="muted">(opcional)</span></label><div class="trk-pairs">
+          <span class="trk-pair"><select class="ed-sel trk-goal">${opt('', 'Sin meta', tr.goal.type)}${opt('count', 'Cumplirla X veces', tr.goal.type)}${opt('streak', 'Racha de X seguidas', tr.goal.type)}</select></span>
+          <span class="trk-pair trk-goalv-wrap"><input class="ed-num trk-goalv" type="number" min="1" value="${tr.goal.value}"><span class="muted suf-count">veces</span><span class="muted suf-streak">seguidas</span></span>
+        </div><div class="trk-warn"></div></div>
+        <div class="ed-row stack"><label>Cantidad por día <span class="muted">(opcional)</span></label><div class="trk-pairs">
+          <span class="trk-pair"><input class="ed-num trk-qty" type="number" min="0" step="any" placeholder="Ej. 30" value="${tr.qty.target || ''}"><input class="ed-txt trk-unit" type="text" maxlength="12" placeholder="min, págs…" value="${esc(tr.qty.unit)}"></span>
+        </div><div class="muted trk-hint">Solo si mides cuánto haces cada día. Déjalo vacío si basta con marcar el check.</div></div>
         <div class="ed-row"><label>Hora</label><div class="trk-inline"><input class="ed-time trk-time" type="time" value="${esc(tr.time)}"><button type="button" class="ib trk-time-clear" aria-label="Quitar hora">×</button><button type="button" class="chip-sm trk-ics">${ICON.cal2}Al calendario</button></div></div>
         ${trkSummary}
       </div>`;
@@ -1122,7 +1139,7 @@ function calHTML() {
         <div class="cal-item-sub">
           ${b ? `<span class="pill" style="--d:${b.color}"><i class="dot"></i>${esc(short(b.title, 18))}</span>` : ''}
           <span>${lbl}</span>
-          ${qtyOn(tr) && !future ? `<span class="cal-qtywrap"><input class="cal-qty" type="number" min="0" step="any" inputmode="decimal" data-task="${t.id}" data-day="${sel}" value="${e.q || ''}" placeholder="0">${tr.qty.target ? '/ ' + tr.qty.target : ''} ${esc(tr.qty.unit)}</span>` : ''}
+          ${qtyOn(tr) && !future ? `<span class="cal-qtywrap"><input class="cal-qty" type="number" min="0" step="any" inputmode="decimal" data-task="${t.id}" data-day="${sel}" value="${e.q || ''}" placeholder="0">${tr.qty.target ? '/ ' + tr.qty.target : ''} ${esc(tr.qty.unit)} del día</span>` : ''}
           ${future ? '' : `<button class="cal-notebtn" data-task="${t.id}">${e.n ? 'Nota ✎' : '+ Nota'}</button>`}
         </div>
         ${future ? '' : `<input class="cal-note${e.n ? ' has' : ''}" type="text" maxlength="500" placeholder="Nota del día" data-task="${t.id}" data-day="${sel}" value="${esc(e.n || '')}">`}
@@ -1503,6 +1520,7 @@ function focusEditor() {
   inp.focus({ preventScroll: true });
   const n = inp.value.length; try { inp.setSelectionRange(n, n); } catch (e) {}
   autosize(ed.querySelector('.ed-note'));
+  updateTrkWarn(ed);
   scrollEditorIntoList(ed);
   ensureVisible(ed);
 }
@@ -1548,6 +1566,32 @@ function readTrackCfg(ed) {
     time: q('.trk-time').value || '',
     color: (ed.querySelector('.trk-colors .sw.on') || {}).dataset?.color || ''
   };
+}
+function possibleInPeriod(tr) {
+  if (!tr.end) return Infinity;
+  let n = 0;
+  if (tr.freq.type === 'weekly') {
+    for (let ws = weekStart(tr.start), g = 0; ws <= tr.end && g < 600; ws = addDays(ws, 7), g++) {
+      let days = 0; for (let i = 0; i < 7; i++) if (inRange(tr, addDays(ws, i))) days++;
+      n += Math.min(days, tr.freq.times);
+    }
+    return n;
+  }
+  for (let k = tr.start, g = 0; k <= tr.end && g < 4000; k = addDays(k, 1), g++) if (scheduled(tr, k)) n++;
+  return n;
+}
+function updateTrkWarn(ed) {
+  const box = ed && ed.querySelector('.trk-warn'); if (!box) return;
+  const cfg = readTrackCfg(ed);
+  let msg = '';
+  if (cfg && cfg.goalType && cfg.end) {
+    const tmp = { tracking: null, done: false }; applyTracking(tmp, cfg);
+    const tr = tmp.tracking, max = possibleInPeriod(tr), u = tr.freq.type === 'weekly' && cfg.goalType === 'streak' ? 'semanas' : 'días';
+    if (tr.goal.value > max) msg = cfg.goalType === 'count'
+      ? `⚠ Entre esas fechas solo hay ${max} días programados: la meta de ${tr.goal.value} veces no se puede cumplir. Baja la meta o alarga el periodo.`
+      : `⚠ Entre esas fechas solo caben ${max} ${u} programados: una racha de ${tr.goal.value} no se puede lograr.`;
+  }
+  box.textContent = msg; box.classList.toggle('on', !!msg);
 }
 const trCfgKey = tr => (tr && tr.enabled ? JSON.stringify([tr.freq, tr.start, tr.end, tr.goal, tr.qty, tr.time, tr.color]) : '');
 function applyTracking(t, cfg) {
@@ -2293,7 +2337,7 @@ function handleButton(btn) {
       if (on) { scrollEditorIntoList(ed); ensureVisible(ed); }
       return;
     }
-    if (btn.classList.contains('trk-dow')) { btn.classList.toggle('on'); return; }
+    if (btn.classList.contains('trk-dow')) { btn.classList.toggle('on'); updateTrkWarn(ed); return; }
     if (btn.classList.contains('sw') && btn.closest('.trk-colors')) { $$('.trk-colors .sw', ed).forEach(b => b.classList.toggle('on', b === btn)); return; }
     if (btn.classList.contains('trk-time-clear')) { ed.querySelector('.trk-time').value = ''; return; }
     if (btn.classList.contains('trk-ics')) { const v = readEditor(ed); downloadICSRoutine(v.title, v.note, v.track); return; }
@@ -2377,12 +2421,14 @@ boxesEl.addEventListener('change', e => {
   const el = e.target;
   if (el.classList.contains('trk-type')) { el.closest('.trk-sec').dataset.ftype = el.value; scrollEditorIntoList(el.closest('.task.editing')); }
   else if (el.classList.contains('trk-goal')) el.closest('.trk-sec').dataset.goal = el.value;
+  if (el.closest('.trk-sec')) updateTrkWarn(el.closest('.task.editing'));
   else if (el.classList.contains('cal-qty')) setQty(el.dataset.task, el.dataset.day, parseFloat(el.value));
   else if (el.classList.contains('cal-note')) setNote(el.dataset.task, el.dataset.day, el.value);
 });
 boxesEl.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.matches('.cal-note, .cal-qty')) { e.preventDefault(); e.target.blur(); }
 });
+boxesEl.addEventListener('input', e => { if (e.target.matches('.trk-goalv, .trk-n, .trk-times')) updateTrkWarn(e.target.closest('.task.editing')); });
 boxesEl.addEventListener('input', e => { if (e.target.classList.contains('ed-note')) { autosize(e.target); scrollEditorIntoList(e.target.closest('.task.editing')); } });
 
 // Toques fuera: cierran menú, editor, edición en línea o swipe (y no hacen nada más, como en iOS)
